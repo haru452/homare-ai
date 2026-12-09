@@ -30,6 +30,25 @@ def default_log_path() -> Path:
     return Path(base) / "Unity" / "Editor" / "Editor.log"
 
 
+REDIRECT_MARKER = "Logs moved to project-relative Editor.log file"
+
+
+def resolve_log_path(path: Path) -> Path:
+    """最近のUnityはログをプロジェクト内の Logs/Editor.log に書く。
+
+    既定の Editor.log に「移しました」という案内があれば、その移動先を返す。
+    """
+    text = read_tail(path)
+    if not text:
+        return path
+    lines = text.splitlines()
+    for i in range(len(lines) - 1, -1, -1):
+        if lines[i].startswith(REDIRECT_MARKER) and i + 1 < len(lines):
+            target = Path(lines[i + 1].strip())
+            return target if target.is_file() else path
+    return path
+
+
 def read_tail(path: Path, max_bytes: int = 200_000) -> str | None:
     try:
         with open(path, "rb") as f:

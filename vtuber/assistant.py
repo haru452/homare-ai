@@ -10,7 +10,7 @@ from pathlib import Path
 from vtuber.brain import Brain
 from vtuber.router import Intent, build_error_context, build_search_context, detect_intent
 from vtuber.search import SearchError, SearchResult, SerperSearch
-from vtuber.unity_log import UnityError, find_latest_error, read_tail, strip_paths
+from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
 
 SHOWN_URLS = 3
 
@@ -40,7 +40,8 @@ class Assistant:
 
     def _explain_error(self, user_text: str) -> Iterator[str]:
         yield "ちょっと見てみるね。"
-        log_text = read_tail(self.log_path)
+        # 開いているプロジェクトが変わることがあるので、毎回移動先を確認する
+        log_text = read_tail(resolve_log_path(self.log_path))
         if log_text is None:
             yield "Unityのログが見つからないや。Unityを起動してるか確認してね。"
             return

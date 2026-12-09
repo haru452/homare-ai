@@ -1,4 +1,11 @@
-from vtuber.unity_log import UnityError, find_latest_error, make_query, read_tail, strip_paths
+from vtuber.unity_log import (
+    UnityError,
+    find_latest_error,
+    make_query,
+    read_tail,
+    resolve_log_path,
+    strip_paths,
+)
 
 COMPILE = "Assets/Scripts/Player.cs(12,5): error CS0103: The name 'speed' does not exist in the current context"
 NRE = [
@@ -87,3 +94,31 @@ def test_finds_plain_exception():
 def test_compile_error_beats_build_failure_summary():
     log = COMPILE + "\nError building Player because scripts had compiler errors\n"
     assert find_latest_error(log).text == COMPILE
+
+
+MOVED = (
+    "*********************************\n"
+    "Logs moved to project-relative Editor.log file, and subsequent logs will only be written to this file. See:\n"
+    "{target}\n"
+)
+
+
+def test_resolve_log_path_follows_project_relative_redirect(tmp_path):
+    target = tmp_path / "proj" / "Logs" / "Editor.log"
+    target.parent.mkdir(parents=True)
+    target.write_text(COMPILE, encoding="utf-8")
+    default = tmp_path / "Editor.log"
+    default.write_text("header\n" + MOVED.format(target=target.as_posix()), encoding="utf-8")
+    assert resolve_log_path(default) == target
+
+
+def test_resolve_log_path_keeps_path_without_redirect(tmp_path):
+    default = tmp_path / "Editor.log"
+    default.write_text(COMPILE, encoding="utf-8")
+    assert resolve_log_path(default) == default
+
+
+def test_resolve_log_path_keeps_path_when_target_missing(tmp_path):
+    default = tmp_path / "Editor.log"
+    default.write_text(MOVED.format(target=(tmp_path / "gone.log").as_posix()), encoding="utf-8")
+    assert resolve_log_path(default) == default

@@ -117,3 +117,12 @@ def test_empty_query_skips_search(tmp_path):
     out = list(env.assistant.respond("ググって"))
     assert out == ["調べてみるね。", "何を調べればいいか分からなかったや。もう一回言ってみて。"]
     assert env.search_bodies == []
+
+
+def test_error_flow_follows_project_log_redirect(tmp_path):
+    real = tmp_path / "proj" / "Logs" / "Editor.log"
+    real.parent.mkdir(parents=True)
+    real.write_text(COMPILE + "\n", encoding="utf-8")
+    env = Env(tmp_path, log_text="Logs moved to project-relative Editor.log file, and subsequent logs will only be written to this file. See:\n" + real.as_posix() + "\n")
+    list(env.assistant.respond("このエラー何？"))
+    assert env.shown[0] == COMPILE
