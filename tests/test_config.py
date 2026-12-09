@@ -12,7 +12,7 @@ def test_load_config_reads_all_sections(tmp_path):
     path = tmp_path / "config.yaml"
     shutil.copy(ROOT_CONFIG, path)
     cfg = load_config(path)
-    assert cfg.character.name == "つむぎ"
+    assert cfg.character.name == "ほまれ"
     assert cfg.character.speaker_id == 14
     assert "話し相手" in cfg.character.persona
     assert cfg.llm.host == "http://localhost:11434"
