@@ -152,3 +152,16 @@ def test_timer_action(text, action):
 
     assert timer_action(text) == action
     assert (detect_intent(text) == Intent.TIMER) == (action is not None)
+
+
+@pytest.mark.parametrize(
+    "text,intent",
+    [
+        ("画面見るのやめて", Intent.LOOK_OFF),
+        ("もう画面見ないで", Intent.LOOK_OFF),
+        ("また画面見てて", Intent.LOOK_ON),
+        ("画面見て", Intent.SCREEN),
+    ],
+)
+def test_look_toggle_intents(text, intent):
+    assert detect_intent(text) == intent
