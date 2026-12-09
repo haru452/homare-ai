@@ -1,0 +1,47 @@
+import pytest
+
+from vtuber.router import (
+    Intent,
+    build_error_context,
+    build_search_context,
+    detect_intent,
+    format_results,
+)
+from vtuber.search import SearchResult
+from vtuber.unity_log import UnityError
+
+
+@pytest.mark.parametrize(
+    "text,intent",
+    [
+        ("このエラー何？", Intent.ERROR),
+        ("Error出た", Intent.ERROR),
+        ("エラーについて調べて", Intent.ERROR),
+        ("これについて調べて", Intent.SEARCH),
+        ("Unityの物理を検索して", Intent.SEARCH),
+        ("ググって", Intent.SEARCH),
+        ("今のジャンプ見た？", Intent.CHAT),
+    ],
+)
+def test_detect_intent(text, intent):
+    assert detect_intent(text) == intent
+
+
+def test_error_context_contains_error_results_and_rule():
+    c = build_error_context("これ何？", UnityError("NRE全文", "q"), [SearchResult("T", "u", "S")])
+    for part in ["これ何？", "NRE全文", "T", "S", "4文以内"]:
+        assert part in c
+
+
+def test_search_context_contains_query_results_and_rule():
+    c = build_search_context("ライトマップ調べて", "Unity ライトマップ", [SearchResult("T", "u", "S")])
+    for part in ["ライトマップ調べて", "Unity ライトマップ", "T", "S", "1〜3文", "分からない"]:
+        assert part in c
+
+
+def test_format_results_numbers_entries():
+    assert format_results([SearchResult("A", "u", "a"), SearchResult("B", "v", "b")]) == "1. A\n   a\n2. B\n   b"
+
+
+def test_format_results_empty():
+    assert format_results([]) == "（検索結果なし）"
