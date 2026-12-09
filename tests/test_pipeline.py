@@ -144,3 +144,17 @@ def test_cancel_closes_reply_generator():
 def test_not_cancelled_by_default():
     stats = run_turn("やあ", reply=lambda t: iter(["一。"]), synthesize=encode, play=lambda w: None)
     assert stats.cancelled is False
+
+
+from vtuber.pipeline import TurnControl
+
+
+def test_turn_control_interrupts_only_current_turn():
+    tc = TurnControl()
+    assert tc.interrupt() is False  # ターン外では何もしない
+    first = tc.begin()
+    assert tc.interrupt() is True and first.is_set()
+    tc.end()
+    second = tc.begin()
+    assert second is not first and not second.is_set()
+    assert first.is_set()  # 古いターンは止まったまま（clear で生き返らない）

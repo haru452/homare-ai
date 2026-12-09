@@ -80,6 +80,17 @@ class Brain:
             yield rest
         self.remember(user_text, full.strip())
 
+    def settle_interrupted(self, user_text: str, spoken: str) -> None:
+        """さえぎられたターンの履歴を「実際に話し終えた分」にそろえる。
+
+        返事の生成が先に終わっていると、聞かれていない全文が履歴に入っているので置き換える。
+        """
+        last = self.history[-2:]
+        if len(last) == 2 and last[0] == {"role": "user", "content": user_text} and last[1]["role"] == "assistant":
+            last[1]["content"] = spoken
+        else:
+            self.remember(user_text, spoken)
+
     def remember(self, user_text: str, reply_text: str) -> None:
         self.history += [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply_text}]
         self.history = self.history[-self.cfg.max_history_turns * 2 :]

@@ -22,6 +22,31 @@ class TurnStats:
 _DONE = object()
 
 
+class TurnControl:
+    """今のターンにだけ「止めて」を届ける。ターンごとに新しい Event を作るので、
+    止めた古いターンが次のターンの開始で生き返ることはない。"""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._current: threading.Event | None = None
+
+    def begin(self) -> threading.Event:
+        with self._lock:
+            self._current = threading.Event()
+            return self._current
+
+    def end(self) -> None:
+        with self._lock:
+            self._current = None
+
+    def interrupt(self) -> bool:
+        with self._lock:
+            if self._current is None:
+                return False
+            self._current.set()
+            return True
+
+
 def run_turn(
     user_text: str,
     reply: Callable[[str], Iterable[str]],

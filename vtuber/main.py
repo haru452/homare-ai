@@ -20,7 +20,7 @@ from vtuber.brain import Brain, LlmError, build_system_prompt
 from vtuber.config import Config, VoiceConfig, load_config
 from vtuber.hotkey import start_mute_hotkey
 from vtuber.listener import Listener, mic_frames
-from vtuber.pipeline import run_turn
+from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
 from vtuber.search import SerperSearch, load_api_key
 from vtuber.segmenter import Segmenter
@@ -83,6 +83,7 @@ def build_listener(
     on_speech_start: Callable[[], None],
     on_text: Callable[[str], None],
     make_frames: Callable[[], Iterator[np.ndarray]] = mic_frames,
+    on_error: Callable[[Exception], None] = lambda e: None,
     load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
 ) -> tuple[Listener | None, str | None]:
     """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。"""
@@ -105,6 +106,7 @@ def build_listener(
         transcribe=transcriber.transcribe,
         on_speech_start=on_speech_start,
         on_text=on_text,
+        on_error=on_error,
     )
     return listener, None
 
@@ -148,13 +150,16 @@ def main() -> None:
         return vv.synthesize(text, cfg.character.speaker_id)
 
     inbox: queue.Queue = queue.Queue()
-    turn_cancel = threading.Event()
-    in_turn = threading.Event()
+    turns = TurnControl()
 
     def on_speech_start() -> None:
-        if in_turn.is_set():  # ひまりが話している（話そうとしている）ときは止める
-            turn_cancel.set()
+        if turns.interrupt():  # 話している（話そうとしている）ターンがあれば止める
             player.stop()
+
+    def on_listener_error(e: Exception) -> None:
+        print(f"[音声入力のエラー] {type(e).__name__}: {e}", flush=True)
+        if listener is not None and not listener.alive:
+            inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
 
     def on_text(text: str) -> None:
         print(f"\nあなた: {text}", flush=True)
@@ -162,13 +167,16 @@ def main() -> None:
 
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
-    listener, reason = build_listener(cfg.voice, on_speech_start, on_text)
+    listener, reason = build_listener(cfg.voice, on_speech_start, on_text, on_error=on_listener_error)
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
     if listener is not None:
         threading.Thread(target=listener.run, daemon=True).start()
 
         def toggle_mute() -> None:
+            if not listener.alive:
+                inbox.put(("say", "マイクが止まってるから、ミュートは切り替えられないよ。"))
+                return
             listener.muted = not listener.muted
             inbox.put(("say", "ミュートするね。" if listener.muted else "聞いてるよ。"))
 
@@ -206,8 +214,7 @@ def main() -> None:
                 except Exception as e:
                     print(f"[エラー] {e}")
                 continue
-            turn_cancel.clear()
-            in_turn.set()
+            cancel = turns.begin()
             try:
                 stats = run_turn(
                     text,
@@ -215,7 +222,7 @@ def main() -> None:
                     synthesize,
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
-                    cancel=turn_cancel,
+                    cancel=cancel,
                 )
             except LlmError as e:
                 print(f"[エラー] {e}")
@@ -224,9 +231,9 @@ def main() -> None:
                 print(f"[予期しないエラー] {type(e).__name__}: {e}")
                 continue
             finally:
-                in_turn.clear()
+                turns.end()
             if stats.cancelled:
-                brain.remember(text, "".join(stats.spoken))
+                brain.settle_interrupted(text, "".join(stats.spoken))
                 print("[さえぎられました]")
                 continue
             if stats.skipped:

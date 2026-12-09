@@ -172,3 +172,16 @@ def test_system_prompt_forbids_guessing_facts_and_fake_searching():
     assert "推測で答えない" in p
     assert "「調べて」" in p
     assert "調べ直す" in p
+
+
+def test_settle_interrupted_replaces_unheard_full_reply():
+    brain = make_brain([["一文目。二文目。三文目。"]])
+    list(brain.stream_reply("やあ"))
+    brain.settle_interrupted("やあ", "一文目。")
+    assert brain.history == [{"role": "user", "content": "やあ"}, {"role": "assistant", "content": "一文目。"}]
+
+
+def test_settle_interrupted_adds_when_reply_not_recorded():
+    brain = make_brain([])
+    brain.settle_interrupted("やあ", "一文目。")
+    assert brain.history == [{"role": "user", "content": "やあ"}, {"role": "assistant", "content": "一文目。"}]
