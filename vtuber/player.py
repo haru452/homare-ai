@@ -19,6 +19,9 @@ def decode_wav(data: bytes) -> tuple[np.ndarray, int]:
     return samples, rate
 
 
+LEVEL_GAIN = 4.0  # 声のRMSはだいたい0.05〜0.25なので、0〜1に広げる
+
+
 def _default_stream(**kwargs):
     import sounddevice as sd  # 音声デバイスが無い環境でもテストを動かすため遅延 import
 
@@ -45,10 +48,12 @@ class Player:
         device: str | None,
         on_underflow: Callable[[int], None] = lambda n: None,
         stream_factory: Callable = _default_stream,
+        on_level: Callable[[float], None] = lambda v: None,
     ):
         self.device = device
         self.on_underflow = on_underflow
         self.stream_factory = stream_factory
+        self.on_level = on_level  # 口パク用。音声の処理スレッドから呼ばれるので、すぐ戻ること
         self._lock = threading.Lock()
         self._stream = None
 
@@ -64,6 +69,9 @@ class Player:
             if status.output_underflow:
                 underflows += 1
             chunk = audio[pos : pos + frames]
+            if len(chunk):
+                rms = float(np.sqrt(np.mean(chunk * chunk)))
+                self.on_level(min(1.0, rms * LEVEL_GAIN))
             out[: len(chunk)] = chunk
             out[len(chunk) :] = 0
             pos += frames
@@ -84,6 +92,7 @@ class Player:
             done.wait()
             with self._lock:
                 self._stream = None
+        self.on_level(0.0)  # 話し終わったら口を閉じる
         if underflows:
             self.on_underflow(underflows)
 

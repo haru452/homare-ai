@@ -82,3 +82,17 @@ def test_player_without_underflow_reports_nothing():
     reports = []
     Player(None, on_underflow=reports.append, stream_factory=Clean).play(make_wav())
     assert reports == []
+
+
+def test_player_reports_levels_and_zero_at_end():
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes((np.ones(100) * 3277).astype(np.int16).tobytes())  # 振幅 0.1
+    levels = []
+    Player(None, on_level=levels.append, stream_factory=FakeStream).play(buf.getvalue())
+    assert levels[0] > 0
+    assert levels[-1] == 0.0
+    assert all(0.0 <= v <= 1.0 for v in levels)

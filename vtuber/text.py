@@ -1,5 +1,6 @@
 """LLMの出力を文ごとに区切り、読み上げに向かない文字を取り除く。"""
 
+import re
 import unicodedata
 
 SENTENCE_END = set("。！？!?\n")
@@ -33,7 +34,12 @@ def split_sentences(buffer: str) -> tuple[list[str], str]:
     return sentences, buffer[start:]
 
 
+# 感情の印（知らない英単語や全角のかっこも含む）は読まない
+_EMOTION_TAG = re.compile(r"[\[［【]\s*[A-Za-zＡ-Ｚａ-ｚ_]+\s*[\]］】]")
+
+
 def clean_for_speech(text: str) -> str:
+    text = _EMOTION_TAG.sub("", text)  # 文の途中に付いた感情の印も読まない
     kept = [
         ch
         for ch in text

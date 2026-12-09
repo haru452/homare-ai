@@ -60,6 +60,17 @@ DEFAULT_VOICE = VoiceConfig(
 
 
 @dataclass(frozen=True)
+class AvatarConfig:
+    enabled: bool
+    vrm_path: str | None
+    width: int
+    height: int
+
+
+DEFAULT_AVATAR = AvatarConfig(enabled=False, vrm_path=None, width=360, height=600)
+
+
+@dataclass(frozen=True)
 class Config:
     character: CharacterConfig
     llm: LlmConfig
@@ -67,6 +78,7 @@ class Config:
     audio: AudioConfig
     unity: UnityConfig = UnityConfig(log_path=None)
     voice: VoiceConfig = DEFAULT_VOICE
+    avatar: AvatarConfig = DEFAULT_AVATAR
 
 
 def _get(data: dict[str, Any], dotted: str) -> Any:
@@ -106,6 +118,18 @@ def load_config(path: Path) -> Config:
         audio=AudioConfig(output_device=_get(data, "audio.output_device")),
         unity=UnityConfig(log_path=(data.get("unity") or {}).get("log_path")),
         voice=_load_voice(data.get("voice") or {}),
+        avatar=_load_avatar(data.get("avatar") or {}),
+    )
+
+
+def _load_avatar(a: dict[str, Any]) -> AvatarConfig:
+    d = DEFAULT_AVATAR
+    path = a.get("vrm_path", d.vrm_path)
+    return AvatarConfig(
+        enabled=bool(a.get("enabled", d.enabled)),
+        vrm_path=str(path) if path else None,
+        width=int(a.get("width", d.width)),
+        height=int(a.get("height", d.height)),
     )
 
 

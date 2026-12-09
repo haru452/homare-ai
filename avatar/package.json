@@ -1,0 +1,12 @@
+{
+  "name": "homare-avatar",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.js",
+  "description": "ほまれのデスクトップアバター（透明・最前面・クリック素通しのVRM表示）",
+  "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
+    "electron": "^45.6.2",
+    "three": "^0.187.0"
+  }
+}

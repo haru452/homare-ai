@@ -80,3 +80,20 @@ def test_load_config_without_voice_section_uses_defaults(tmp_path):
     v = load_config(path).voice
     assert v.enabled is False
     assert v.mute_hotkey == "alt+v"
+
+
+def test_load_config_reads_avatar_section(tmp_path):
+    path = tmp_path / "config.yaml"
+    shutil.copy(ROOT_CONFIG, path)
+    a = load_config(path).avatar
+    assert a.enabled is True
+    assert a.vrm_path.endswith("homare-nako.vrm")
+    assert (a.width, a.height) == (180, 300)
+
+
+def test_load_config_without_avatar_section(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").split("avatar:")[0]
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    a = load_config(path).avatar
+    assert a.enabled is False and a.vrm_path is None

@@ -31,3 +31,12 @@ def test_clean_for_speech_returns_empty_for_symbols_only():
 
 def test_clean_for_speech_keeps_japanese_punctuation():
     assert clean_for_speech("「よし」、いけ…！") == "「よし」、いけ…！"
+
+
+def test_stray_tags_are_not_spoken():
+    assert clean_for_speech("いいね[fun]！") == "いいね！"
+
+
+def test_unknown_and_fullwidth_tags_are_not_spoken():
+    assert clean_for_speech("わっ[surprised]すごい") == "わっすごい"
+    assert clean_for_speech("［joy］いいね【fun】") == "いいね"

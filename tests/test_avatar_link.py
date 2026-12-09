@@ -1,0 +1,189 @@
+import json
+import time
+from pathlib import Path
+
+from vtuber.avatar_link import AvatarLink, start_avatar
+from vtuber.config import AvatarConfig
+
+
+class FakeStdin:
+    def __init__(self, fail=False):
+        self.lines = []
+        self.fail = fail
+
+    def write(self, s):
+        if self.fail:
+            raise OSError("pipe closed")
+        self.lines.append(s)
+
+    def flush(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class FakeProc:
+    def __init__(self, fail=False):
+        self.stdin = FakeStdin(fail)  # 書き込み先（本番はソケット）
+
+    def poll(self):
+        return None
+
+    def kill(self):
+        pass
+
+
+def wait_lines(stdin, n, timeout=2.0):
+    end = time.time() + timeout
+    while len(stdin.lines) < n and time.time() < end:
+        time.sleep(0.01)
+    return [json.loads(l) for l in stdin.lines]
+
+
+def test_commands_are_written_as_json_lines():
+    proc = FakeProc()
+    link = AvatarLink(proc.stdin, proc)
+    link.set_emotion("joy")
+    link.set_visible(False)
+    msgs = wait_lines(proc.stdin, 2)
+    link.close()
+    assert msgs[:2] == [{"emotion": "joy"}, {"visible": False}]
+    assert all(l.endswith("\n") for l in proc.stdin.lines)
+
+
+def test_mouth_updates_are_coalesced():
+    proc = FakeProc()
+    link = AvatarLink(proc.stdin, proc)
+    for i in range(1000):
+        link.set_mouth(i / 1000)
+    link.set_mouth(0.5)
+    time.sleep(0.2)
+    link.close()
+    mouths = [m["mouth"] for m in (json.loads(l) for l in proc.stdin.lines) if "mouth" in m]
+    assert 1 <= len(mouths) <= 5
+    assert mouths[-1] == 0.5
+
+
+def test_send_after_process_died_is_ignored():
+    proc = FakeProc(fail=True)
+    link = AvatarLink(proc.stdin, proc)
+    link.set_emotion("joy")
+    link.set_mouth(0.3)
+    time.sleep(0.1)
+    link.close()  # 例外が出なければよい
+
+
+def make_cfg(tmp_path, vrm=True):
+    vrm_path = tmp_path / "a.vrm"
+    if vrm:
+        vrm_path.write_bytes(b"glTF")
+    return AvatarConfig(enabled=True, vrm_path=str(vrm_path), width=360, height=600)
+
+
+def make_avatar_dir(tmp_path, electron=True):
+    d = tmp_path / "avatar"
+    exe = d / "node_modules" / "electron" / "dist" / "electron.exe"
+    exe.parent.mkdir(parents=True)
+    if electron:
+        exe.write_bytes(b"")
+    return d
+
+
+def test_start_avatar_disabled(tmp_path):
+    cfg = AvatarConfig(enabled=False, vrm_path=None, width=360, height=600)
+    assert start_avatar(cfg, tmp_path) == (None, None)
+
+
+def test_start_avatar_missing_vrm(tmp_path):
+    link, reason = start_avatar(make_cfg(tmp_path, vrm=False), make_avatar_dir(tmp_path))
+    assert link is None and "VRM" in reason
+
+
+def test_start_avatar_missing_electron(tmp_path):
+    link, reason = start_avatar(make_cfg(tmp_path), make_avatar_dir(tmp_path, electron=False))
+    assert link is None and "npm install" in reason
+
+
+def test_start_avatar_ok_connects_over_local_socket(tmp_path):
+    import socket
+
+    received = []
+
+    def popen(args, **kwargs):
+        received.append(args)
+        port = int(args[args.index("--port") + 1])
+        client = socket.create_connection(("127.0.0.1", port))  # Electron の代わりに接続する
+        received.append(client)
+        return FakeProc()
+
+    cfg = make_cfg(tmp_path)
+    d = make_avatar_dir(tmp_path)
+    link, reason = start_avatar(cfg, d, popen=popen)
+    assert reason is None
+    link.set_emotion("joy")
+    client = received[1]
+    client.settimeout(2)
+    data = client.recv(1024).decode()
+    link.close()
+    client.close()
+    args = received[0]
+    assert Path(args[0]).name == "electron.exe"
+    assert args[1:6] == [str(d), "--vrm", cfg.vrm_path, "--width", "360"]
+    assert args[6:8] == ["--height", "600"]
+    assert json.loads(data.splitlines()[0]) == {"emotion": "joy"}
+
+
+def test_start_avatar_gives_up_when_app_never_connects(tmp_path):
+    killed = []
+
+    class Silent(FakeProc):
+        def kill(self):
+            killed.append(True)
+
+    link, reason = start_avatar(make_cfg(tmp_path), make_avatar_dir(tmp_path), popen=lambda a, **k: Silent(),
+                                connect_timeout=0.3)
+    assert link is None and "つながりません" in reason
+    assert killed == [True]
+
+
+def test_close_returns_when_write_is_blocked():
+    import threading
+
+    release = threading.Event()
+
+    class BlockingStream:
+        def write(self, s):
+            release.wait(5)  # 相手が読まず、送信が詰まった状態
+            raise OSError("broken")
+
+        def flush(self):
+            pass
+
+        def close(self):
+            pass
+
+    class Sock:
+        def shutdown(self, how):
+            release.set()  # 接続を切ると、詰まっていた書き込みが失敗して戻る
+
+        def close(self):
+            pass
+
+    link = AvatarLink(BlockingStream(), FakeProc(), Sock())
+    link.set_emotion("joy")
+    time.sleep(0.1)
+    start = time.time()
+    link.close()
+    assert time.time() - start < 2
+
+
+def test_reports_dead_avatar_once():
+    dead = []
+    proc = FakeProc(fail=True)
+    link = AvatarLink(proc.stdin, proc, on_dead=lambda: dead.append(1))
+    link.set_emotion("joy")
+    link.set_visible(True)
+    time.sleep(0.2)
+    link.close()
+    assert dead == [1]

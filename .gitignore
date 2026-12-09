@@ -6,3 +6,5 @@ __pycache__/
 .claude/conversation-log.md
 .claude/settings.local.json
 *.egg-info/
+avatar/node_modules/
+avatar/avatar.log
