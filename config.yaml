@@ -1,0 +1,17 @@
+character:
+  name: つむぎ
+  speaker_id: 8        # VOICEVOX:春日部つむぎ（ノーマル）。利用時はクレジット表記が必要
+  persona: |
+    あなたは「つむぎ」。ゲームをしているユーザーの隣で一緒に画面を見ている、明るくて気さくな相棒です。
+    タメ口で、ノリよく、ときどきツッコミを入れます。
+llm:
+  host: http://localhost:11434
+  model: gemma3:12b
+  max_history_turns: 10
+  num_predict: 200
+  keep_alive: 30m      # モデルをVRAMに載せたままにして2回目以降を速くする
+tts:
+  host: http://localhost:50021
+  speed_scale: 1.1
+audio:
+  output_device: null  # null = Windowsの既定の出力（ヘッドホン）

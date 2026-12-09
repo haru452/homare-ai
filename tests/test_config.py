@@ -1,0 +1,34 @@
+import shutil
+from pathlib import Path
+
+import pytest
+
+from vtuber.config import load_config
+
+ROOT_CONFIG = Path(__file__).resolve().parent.parent / "config.yaml"
+
+
+def test_load_config_reads_all_sections(tmp_path):
+    path = tmp_path / "config.yaml"
+    shutil.copy(ROOT_CONFIG, path)
+    cfg = load_config(path)
+    assert cfg.character.name == "つむぎ"
+    assert cfg.character.speaker_id == 8
+    assert "相棒" in cfg.character.persona
+    assert cfg.llm.host == "http://localhost:11434"
+    assert cfg.llm.model == "gemma3:12b"
+    assert cfg.llm.max_history_turns == 10
+    assert cfg.llm.num_predict == 200
+    assert cfg.llm.keep_alive == "30m"
+    assert cfg.tts.host == "http://localhost:50021"
+    assert cfg.tts.speed_scale == 1.1
+    assert cfg.audio.output_device is None
+
+
+def test_load_config_missing_key_raises_value_error(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8")
+    text = "\n".join(l for l in text.splitlines() if "speaker_id" not in l)
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="character.speaker_id"):
+        load_config(path)
