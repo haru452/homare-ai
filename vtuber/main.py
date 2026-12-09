@@ -16,6 +16,7 @@ import httpx
 import numpy as np
 
 from vtuber.assistant import Assistant
+from vtuber.avatar_link import start_avatar
 from vtuber.brain import Brain, LlmError, build_system_prompt
 from vtuber.config import Config, VoiceConfig, load_config
 from vtuber.hotkey import start_mute_hotkey
@@ -30,7 +31,9 @@ from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
 from vtuber.vad import SileroVad
 
-DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.yaml"
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG = ROOT / "config.yaml"
+NEUTRAL_AFTER_SEC = 3.0  # 話し終えてから表情を戻すまで
 
 
 def check_services(llm_client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
@@ -138,10 +141,16 @@ def main() -> None:
         for p in problems:
             print(p)
         sys.exit(1)
+    avatar, avatar_reason = start_avatar(cfg.avatar, ROOT / "avatar")
+    if avatar_reason:
+        print(f"{avatar_reason}（アバター無しで続けます）")
     brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
+    if avatar is not None:
+        brain.on_emotion = avatar.set_emotion
     player = Player(
         cfg.audio.output_device,
         on_underflow=lambda n: print(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]", flush=True),
+        on_level=avatar.set_mouth if avatar is not None else (lambda v: None),
     )
     api_key = load_api_key(os.environ)
     searcher = SerperSearch(client, api_key) if api_key else None
@@ -149,8 +158,14 @@ def main() -> None:
         print("（検索APIキー未設定: 調べものはできません）")
     log_path = Path(cfg.unity.log_path) if cfg.unity.log_path else default_log_path()
     assistant = Assistant(
-        brain, searcher, log_path, lambda line: print(f"  {line}", flush=True), capture=capture_screen_png
+        brain,
+        searcher,
+        log_path,
+        lambda line: print(f"  {line}", flush=True),
+        capture=capture_screen_png,
+        on_visibility=avatar.set_visible if avatar is not None else (lambda v: None),
     )
+    neutral_timer: threading.Timer | None = None
 
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
@@ -220,6 +235,8 @@ def main() -> None:
                 except Exception as e:
                     print(f"[エラー] {e}")
                 continue
+            if neutral_timer is not None:
+                neutral_timer.cancel()
             cancel = turns.begin()
             try:
                 stats = run_turn(
@@ -238,6 +255,10 @@ def main() -> None:
                 continue
             finally:
                 turns.end()
+                if avatar is not None:  # 話し終えて少したったら、表情を元に戻す
+                    neutral_timer = threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",))
+                    neutral_timer.daemon = True
+                    neutral_timer.start()
             if stats.cancelled:
                 brain.settle_interrupted(text, "".join(stats.spoken))
                 print("[さえぎられました]")
@@ -253,6 +274,8 @@ def main() -> None:
         player.play(synthesize("またね！"))
     except Exception:  # 最後のあいさつが鳴らなくても終了はする
         pass
+    if avatar is not None:
+        avatar.close()
 
 
 if __name__ == "__main__":
