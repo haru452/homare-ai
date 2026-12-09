@@ -6,6 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const net = require("net");
 const readline = require("readline");
+const { step, clampX } = require("./motion.js");
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -16,6 +17,7 @@ const vrmPath = arg("vrm");
 const W = parseInt(arg("width", "360"), 10);
 const H = parseInt(arg("height", "600"), 10);
 const PORT = parseInt(arg("port", "0"), 10);
+const TICK_MS = 16;
 
 app.whenReady().then(() => {
   const area = screen.getPrimaryDisplay().workArea;
@@ -35,7 +37,49 @@ app.whenReady().then(() => {
     webPreferences: { preload: path.join(__dirname, "preload.js") },
   });
   win.setAlwaysOnTop(true, "screen-saver");
-  win.setIgnoreMouseEvents(true); // クリックは後ろのウィンドウへ
+  // ふだんはクリックを後ろのウィンドウへ通す。マウスの動きだけは画面側に届け、体の上かどうかを調べる
+  win.setIgnoreMouseEvents(true, { forward: true });
+
+  // 位置と動き: mode は stand（立つ）/ held（つままれている）/ fall（落ちている）
+  let body = { x: area.x + area.width - W, y: area.y + area.height - H, vy: 0, mode: "stand" };
+  let grab = null; // つまんだときの、カーソルとウィンドウ左上の差
+  let lastPose = "stand";
+  const floorY = () => area.y + area.height - H; // 足元がタスクバーの上に着く位置
+  const sendPose = (pose) => {
+    if (pose !== lastPose) {
+      win.webContents.send("cmd", { pose });
+      process.stderr.write(`[avatar] ${lastPose} -> ${pose} at (${Math.round(body.x)}, ${Math.round(body.y)})\n`);
+    }
+    lastPose = pose;
+  };
+
+  ipcMain.on("hover", (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
+  ipcMain.on("drag-start", () => {
+    const c = screen.getCursorScreenPoint();
+    grab = { dx: c.x - body.x, dy: c.y - body.y };
+  });
+  ipcMain.on("drag-end", () => {
+    grab = null;
+    body = { ...body, mode: "fall", vy: 0 };
+  });
+
+  let last = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    if (grab) {
+      const c = screen.getCursorScreenPoint();
+      body = { x: c.x - grab.dx, y: Math.min(c.y - grab.dy, floorY()), vy: 0, mode: "held" };
+    } else {
+      body = step(body, dt, floorY());
+    }
+    body.x = clampX(body.x, W, area);
+    const [wx, wy] = win.getPosition();
+    const nx = Math.round(body.x), ny = Math.round(body.y);
+    if (wx !== nx || wy !== ny) win.setPosition(nx, ny);
+    sendPose(body.mode);
+  }, TICK_MS);
 
   ipcMain.handle("read-vrm", () => fs.promises.readFile(vrmPath));
   // VRM を表示できなかったら、見えない窓を残さずに終わる（理由は avatar.log に残る）
