@@ -14,9 +14,10 @@ from vtuber.router import (
     build_screen_context,
     build_search_context,
     detect_intent,
+    timer_action,
 )
 from vtuber.search import SearchError, SearchResult, SerperSearch
-from vtuber.timer import Timers, format_duration, parse_duration
+from vtuber.timer import MAX_SECONDS, Timers, format_duration, is_duration_answer, parse_duration
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
 
 SHOWN_URLS = 3
@@ -46,9 +47,8 @@ class Assistant:
     def respond(self, user_text: str) -> Iterator[str]:
         if self.awaiting_timer:
             self.awaiting_timer = False
-            sec = parse_duration(user_text)
-            if sec and self.timers is not None:
-                yield f"{self.timers.add(sec)}のタイマーをセットしたよ。"
+            if is_duration_answer(user_text):  # 「5分」のような答えだけ。雑談はそのまま雑談として返す
+                yield self._set_timer(parse_duration(user_text))
                 return
         intent = detect_intent(user_text)
         if intent is Intent.TIMER:
@@ -104,15 +104,23 @@ class Assistant:
     def _timer(self, user_text: str) -> str:
         if self.timers is None:
             return "タイマーは使えないや。"
-        if any(w in user_text for w in ("止めて", "消して", "やめて", "キャンセル")):
+        action = timer_action(user_text)
+        if action == "cancel":
             return "タイマーを止めたよ。" if self.timers.cancel_all() else "動いてるタイマーはないよ。"
-        if any(w in user_text for w in ("あと", "残り")):
+        if action == "remaining":
             remaining = self.timers.next_remaining()
             return "動いてるタイマーはないよ。" if remaining is None else f"あと{format_duration(remaining)}だよ。"
         sec = parse_duration(user_text)
         if sec is None:
             self.awaiting_timer = True
             return "何分にする？"
+        return self._set_timer(sec)
+
+    def _set_timer(self, sec: int | None) -> str:
+        if self.timers is None or not sec:
+            return "タイマーは使えないや。"
+        if sec > MAX_SECONDS:
+            return "タイマーは24時間までにしてね。"
         return f"{self.timers.add(sec)}のタイマーをセットしたよ。"
 
     def _look(self, user_text: str) -> Iterator[str]:

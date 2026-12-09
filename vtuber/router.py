@@ -17,6 +17,23 @@ HIDE_RE = re.compile(r"(消えて|隠れて)" + _COMMAND_END)
 SHOW_RE = re.compile(r"(戻って|戻ってきて|出てきて)" + _COMMAND_END)
 # 「3分後に教えて」。ただの「教えて」（「Unityのこと教えて」）は時間が読めたときだけタイマーにする
 TIMER_ASK_RE = re.compile(r"(後|ご|たったら|経ったら)に?教えて")
+# 「タイマー」という言葉だけでは反応しない（「Unityのタイマーが動かない」はプログラミングの話）
+TIMER_SET_RE = re.compile(r"タイマー(を)?(つけて|セット|かけて|お願い|始めて)")
+TIMER_CANCEL_RE = re.compile(r"タイマー(を|は)?(全部|ぜんぶ)?(止めて|とめて|消して|やめて|キャンセル)")
+TIMER_REMAIN_RE = re.compile(r"タイマー.*(あと|残り)\s*(何|なん|どれ|どの)")
+
+
+def timer_action(text: str) -> str | None:
+    """"set" / "cancel" / "remaining"、タイマーの話でなければ None。"""
+    if TIMER_CANCEL_RE.search(text):
+        return "cancel"
+    if TIMER_REMAIN_RE.search(text):
+        return "remaining"
+    if TIMER_SET_RE.search(text):
+        return "set"
+    if parse_duration(text) and ("タイマー" in text or TIMER_ASK_RE.search(text)):
+        return "set"
+    return None
 # 画面を見てほしいときの言い方。ただの言葉の一部（「見てた」「画面遷移」「本物に見える」）では反応しない
 SCREEN_PATTERNS = (
     re.compile(r"画面(を|の|に|って)?(見|み|どう|何|なに|映)"),  # 「画面見て」「画面どう？」
@@ -43,7 +60,7 @@ def detect_intent(text: str) -> Intent:
         return Intent.HIDE
     if SHOW_RE.search(text):
         return Intent.SHOW
-    if "タイマー" in text or (TIMER_ASK_RE.search(text) and parse_duration(text)):
+    if timer_action(text):
         return Intent.TIMER
     lowered = text.lower()
     if any(w in lowered for w in ERROR_WORDS):

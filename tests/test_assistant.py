@@ -215,3 +215,16 @@ def test_timer_cancel_and_remaining(tmp_path):
 def test_timer_unavailable(tmp_path):
     env = Env(tmp_path)
     assert list(env.assistant.respond("5分のタイマーつけて")) == ["タイマーは使えないや。"]
+
+
+def test_timer_too_long_is_refused(tmp_path):
+    env, created, _ = make_timer_env(tmp_path)
+    assert list(env.assistant.respond("99999時間タイマー")) == ["タイマーは24時間までにしてね。"]
+    assert created == []
+
+
+def test_followup_ignores_unrelated_chat(tmp_path):
+    env, created, _ = make_timer_env(tmp_path)
+    list(env.assistant.respond("タイマーつけて"))
+    assert list(env.assistant.respond("ビルドに5分くらいかかるんだけど")) == ["やっほー。"]
+    assert created == []

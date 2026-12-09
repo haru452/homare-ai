@@ -15,6 +15,9 @@ from vtuber.timer import Timers, format_duration, parse_duration
         ("二十五分タイマー", 1500),
         ("1分半後に教えて", 90),
         ("1.5時間タイマー", 5400),
+        ("百二十秒タイマー", 120),
+        ("2.5分タイマー", 150),
+        ("三百分タイマー", 18000),
     ],
 )
 def test_parse_duration(text, sec):
@@ -81,3 +84,11 @@ def test_next_remaining_is_soonest():
     timers.add(60)
     now[0] = 20.0
     assert timers.next_remaining() == 40
+
+
+@pytest.mark.parametrize("text,ok", [("5分", True), ("じゃあ3分で", True), ("10秒にして", True),
+                                     ("もう十分だよ", False), ("ビルドに5分くらいかかるんだけど", False)])
+def test_is_duration_answer(text, ok):
+    from vtuber.timer import is_duration_answer
+
+    assert is_duration_answer(text) is ok

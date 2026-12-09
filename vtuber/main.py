@@ -173,6 +173,17 @@ def main() -> None:
     )
     neutral_timer: threading.Timer | None = None
 
+    def schedule_neutral() -> None:
+        """話し終えて少したったら、表情を元に戻す（前の予約は取り消す）。"""
+        nonlocal neutral_timer
+        if avatar is None:
+            return
+        if neutral_timer is not None:
+            neutral_timer.cancel()
+        neutral_timer = threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",))
+        neutral_timer.daemon = True
+        neutral_timer.start()
+
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
 
@@ -244,8 +255,7 @@ def main() -> None:
                     player.play(synthesize(text))
                 except Exception as e:
                     print(f"[エラー] {e}")
-                if avatar is not None:
-                    threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",)).start()
+                schedule_neutral()
                 continue
             if neutral_timer is not None:
                 neutral_timer.cancel()
@@ -267,10 +277,7 @@ def main() -> None:
                 continue
             finally:
                 turns.end()
-                if avatar is not None:  # 話し終えて少したったら、表情を元に戻す
-                    neutral_timer = threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",))
-                    neutral_timer.daemon = True
-                    neutral_timer.start()
+                schedule_neutral()
             if stats.cancelled:
                 brain.settle_interrupted(text, "".join(stats.spoken))
                 print("[さえぎられました]")
@@ -286,6 +293,8 @@ def main() -> None:
         player.play(synthesize("またね！"))
     except Exception:  # 最後のあいさつが鳴らなくても終了はする
         pass
+    if neutral_timer is not None:
+        neutral_timer.cancel()
     if avatar is not None:
         avatar.close()
 

@@ -123,8 +123,32 @@ def test_hide_show_only_for_short_commands_except_doite(text, intent):
         ("タイマー止めて", Intent.TIMER),
         ("タイマーあと何分？", Intent.TIMER),
         ("Unityのこと教えて", Intent.CHAT),
-        ("タイマーのエラー調べて", Intent.TIMER),
+        ("タイマーのエラー調べて", Intent.ERROR),
     ],
 )
 def test_detect_timer_intent(text, intent):
     assert detect_intent(text) == intent
+
+
+@pytest.mark.parametrize(
+    "text,action",
+    [
+        ("タイマーってどう実装する？", None),
+        ("Unityのタイマーが動かない", None),
+        ("タイマーの使い方教えて", None),
+        ("タイマーの処理をやめて別の方法にしたい", None),
+        ("タイマーつけて", "set"),
+        ("5分のタイマーつけて", "set"),
+        ("あとで5分のタイマーつけて", "set"),
+        ("3分後に教えて", "set"),
+        ("タイマー止めて", "cancel"),
+        ("タイマーを全部消して", "cancel"),
+        ("タイマーあと何分？", "remaining"),
+        ("タイマー残りどれくらい？", "remaining"),
+    ],
+)
+def test_timer_action(text, action):
+    from vtuber.router import timer_action
+
+    assert timer_action(text) == action
+    assert (detect_intent(text) == Intent.TIMER) == (action is not None)
