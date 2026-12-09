@@ -75,3 +75,15 @@ def test_run_turn_with_empty_reply():
     stats = run_turn("やあ", reply=lambda t: iter([]), synthesize=encode, play=lambda w: None)
     assert stats.spoken == []
     assert stats.first_audio_sec is None
+
+
+def test_run_turn_calls_on_speak_before_each_play():
+    events = []
+    run_turn(
+        "やあ",
+        reply=lambda t: iter(["一。", "二。"]),
+        synthesize=encode,
+        play=lambda w: events.append(("play", w.decode())),
+        on_speak=lambda s: events.append(("speak", s)),
+    )
+    assert events == [("speak", "一。"), ("play", "一。"), ("speak", "二。"), ("play", "二。")]

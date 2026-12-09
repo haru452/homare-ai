@@ -27,6 +27,7 @@ def run_turn(
     synthesize: Callable[[str], bytes],
     play: Callable[[bytes], None],
     clock: Callable[[], float] = time.perf_counter,
+    on_speak: Callable[[str], None] | None = None,
 ) -> TurnStats:
     start = clock()
     stats = TurnStats(first_audio_sec=None, total_sec=0.0)
@@ -59,6 +60,8 @@ def run_turn(
         if stats.first_audio_sec is None:
             stats.first_audio_sec = clock() - start
         stats.spoken.append(text)
+        if on_speak is not None:
+            on_speak(text)
         play(wav)
     worker.join()
     stats.total_sec = clock() - start
