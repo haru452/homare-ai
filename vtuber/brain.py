@@ -2,11 +2,12 @@
 
 import base64
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import httpx
 
 from vtuber.config import CharacterConfig, LlmConfig
+from vtuber.emotion import take_emotion_tag
 from vtuber.router import SEARCH_WORDS
 from vtuber.text import split_sentences
 
@@ -18,6 +19,8 @@ RULES = (
     "そのときは「分からないから『〇〇調べて』って言ってくれたら調べるよ」と伝える。"
     "あなたが調べられるのはユーザーが「調べて」と頼んだときだけなので、"
     "自分から「調べるね」「調べ直すね」とは言わない。"
+    "返事の先頭には、そのときの気持ちを [joy] [angry] [sorrow] [fun] [neutral] のどれか1つで付ける。"
+    "（例: [joy]やったね！）"
 )
 
 
@@ -40,6 +43,7 @@ class Brain:
         self.cfg = cfg
         self.system_prompt = system_prompt
         self.history: list[dict] = []
+        self.on_emotion: Callable[[str], None] = lambda e: None
 
     def stream_reply(
         self, user_text: str, context: str | None = None, images: list[bytes] | None = None
@@ -58,6 +62,7 @@ class Brain:
         }
         full = ""
         buffer = ""
+        tag_done = False
         try:
             with self.client.stream("POST", f"{self.cfg.host}/api/chat", json=body, timeout=120) as resp:
                 if resp.status_code >= 400:
@@ -73,13 +78,24 @@ class Brain:
                     if "error" in data:
                         raise LlmError(f"Ollama のエラー: {data['error']}")
                     chunk = data.get("message", {}).get("content", "")
-                    full += chunk
                     buffer += chunk
+                    if tag_done:
+                        full += chunk
+                    else:
+                        emotion, buffer, tag_done = take_emotion_tag(buffer)
+                        if not tag_done:
+                            continue
+                        self.on_emotion(emotion or "neutral")
+                        full = buffer  # 印を除いた、ここまでの本文
                     sentences, buffer = split_sentences(buffer)
                     yield from sentences
         except httpx.HTTPError as e:
             raise LlmError(f"Ollama に接続できません: {e}") from e
 
+        if not tag_done:  # 返事が短すぎて判定できなかった
+            emotion, buffer, _ = take_emotion_tag(buffer)
+            self.on_emotion(emotion or "neutral")
+            full = buffer
         rest = buffer.strip()
         if rest:
             yield rest

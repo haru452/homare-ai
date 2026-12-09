@@ -197,3 +197,25 @@ def test_images_sent_but_not_kept_in_history():
     assert "images" not in brain.history[0]
     list(brain.stream_reply("次"))
     assert all("images" not in m for m in requests[1]["messages"])
+
+
+def test_tag_split_across_chunks():
+    emotions = []
+    brain = make_brain([["[jo", "y]今の", "すごい！次", "いこう。"]])
+    brain.on_emotion = emotions.append
+    assert list(brain.stream_reply("見て")) == ["今のすごい！", "次いこう。"]
+    assert emotions == ["joy"]
+    assert brain.history[-1]["content"] == "今のすごい！次いこう。"
+
+
+def test_no_tag_reports_neutral():
+    emotions = []
+    brain = make_brain([["やあ。"]])
+    brain.on_emotion = emotions.append
+    assert list(brain.stream_reply("こんにちは")) == ["やあ。"]
+    assert emotions == ["neutral"]
+
+
+def test_system_prompt_asks_for_emotion_tag():
+    p = build_system_prompt(CHARACTER)
+    assert "[joy]" in p and "[sorrow]" in p
