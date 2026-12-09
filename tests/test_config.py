@@ -14,7 +14,7 @@ def test_load_config_reads_all_sections(tmp_path):
     cfg = load_config(path)
     assert cfg.character.name == "つむぎ"
     assert cfg.character.speaker_id == 14
-    assert "相棒" in cfg.character.persona
+    assert "話し相手" in cfg.character.persona
     assert cfg.llm.host == "http://localhost:11434"
     assert cfg.llm.model == "gemma3:12b"
     assert cfg.llm.max_history_turns == 10

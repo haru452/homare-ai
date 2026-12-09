@@ -165,3 +165,10 @@ def test_remember_adds_and_trims_history():
     brain.remember("q1", "a1")
     brain.remember("q", "a")
     assert brain.history == [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]
+
+
+def test_system_prompt_forbids_guessing_facts_and_fake_searching():
+    p = build_system_prompt(CHARACTER)
+    assert "推測で答えない" in p
+    assert "「調べて」" in p
+    assert "調べ直す" in p
