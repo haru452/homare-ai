@@ -35,11 +35,17 @@ class AudioConfig:
 
 
 @dataclass(frozen=True)
+class UnityConfig:
+    log_path: str | None  # None = Editor.log の既定の場所
+
+
+@dataclass(frozen=True)
 class Config:
     character: CharacterConfig
     llm: LlmConfig
     tts: TtsConfig
     audio: AudioConfig
+    unity: UnityConfig = UnityConfig(log_path=None)
 
 
 def _get(data: dict[str, Any], dotted: str) -> Any:
@@ -77,4 +83,5 @@ def load_config(path: Path) -> Config:
             speed_scale=float(_get(data, "tts.speed_scale")),
         ),
         audio=AudioConfig(output_device=_get(data, "audio.output_device")),
+        unity=UnityConfig(log_path=(data.get("unity") or {}).get("log_path")),
     )

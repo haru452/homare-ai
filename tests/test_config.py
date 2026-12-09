@@ -44,3 +44,18 @@ def test_load_config_broken_yaml_raises_value_error(tmp_path):
     path.write_text("character: [unclosed", encoding="utf-8")
     with pytest.raises(ValueError, match="読めません"):
         load_config(path)
+
+
+def test_load_config_reads_unity_log_path(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8")
+    text = text.replace("log_path: null", 'log_path: "D:/x/Player.log"')
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    assert load_config(path).unity.log_path == "D:/x/Player.log"
+
+
+def test_load_config_without_unity_section(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").split("unity:")[0]
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    assert load_config(path).unity.log_path is None

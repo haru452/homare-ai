@@ -15,3 +15,5 @@ tts:
   speed_scale: 1.1
 audio:
   output_device: null  # null = Windowsの既定の出力（ヘッドホン）
+unity:
+  log_path: null       # null = %LOCALAPPDATA%\Unity\Editor\Editor.log。ビルド版なら Player.log のパス
