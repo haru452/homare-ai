@@ -27,5 +27,5 @@ voice:
 avatar:
   enabled: true
   vrm_path: C:/Users/haru0/Downloads/homare-nako.vrm   # 再配布禁止のモデルなので git に入れない
-  width: 360
-  height: 600
+  width: 180          # ウィンドウの大きさ（px）
+  height: 300
