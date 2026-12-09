@@ -45,8 +45,34 @@ function chooseWalk(state, width, area, rand = Math.random) {
   return Math.abs(target - state.x) >= MIN_WALK ? target : null;
 }
 
+/**
+ * 足元より下（または同じ高さ）で一番高いふちを床にする。ふちが無ければタスクバー（bottom）。
+ * ledges: [[x1, x2, y], ...]。戻り値は「立っているときのウィンドウ上端の y」。
+ */
+function floorFor(ledges, x, y, width, height, bottom) {
+  const feetX = x + width / 2;
+  const feetY = y + height;
+  let best = bottom;
+  for (const [x1, x2, ly] of ledges) {
+    if (x1 <= feetX && feetX <= x2 && ly >= feetY - 2 && ly < best) best = ly;
+  }
+  return best - height;
+}
+
+/** 今立っているふちの上で、足元が落ちずに歩ける範囲（chooseWalk / clampX 用の area）。 */
+function ledgeAreaFor(ledges, x, y, width, height, area) {
+  const feetX = x + width / 2;
+  const feetY = y + height;
+  for (const [x1, x2, ly] of ledges) {
+    if (Math.abs(ly - feetY) <= 2 && x1 <= feetX && feetX <= x2) {
+      return { x: x1 - width / 2, y: area.y, width: x2 - x1 + width, height: area.height };
+    }
+  }
+  return area;
+}
+
 function clampX(x, width, area) {
   return Math.min(Math.max(x, area.x), area.x + area.width - width);
 }
 
-module.exports = { step, clampX, walkStep, chooseWalk, GRAVITY, WALK_SPEED };
+module.exports = { step, clampX, walkStep, chooseWalk, floorFor, ledgeAreaFor, GRAVITY, WALK_SPEED };

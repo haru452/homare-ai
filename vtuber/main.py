@@ -8,6 +8,7 @@ import itertools
 import os
 import queue
 import threading
+import time
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -32,6 +33,7 @@ from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
+from vtuber.windows import LEDGE_MIN_TOP, ledges_from_rects, list_window_rects
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
@@ -117,6 +119,21 @@ def build_listener(
     return listener, None
 
 
+def start_ledge_feed(avatar) -> None:
+    """開いているウィンドウの上辺（ほまれが乗れるふち）を0.5秒ごとにアバターへ送る。"""
+    exclude = {avatar.proc.pid} if avatar.proc is not None else set()
+
+    def loop() -> None:
+        while True:
+            try:
+                avatar.set_ledges(ledges_from_rects(list_window_rects(exclude), LEDGE_MIN_TOP))
+            except Exception:  # 取れなくても、タスクバーの上を歩くだけになる
+                pass
+            time.sleep(0.5)
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -153,6 +170,7 @@ def main() -> None:
     brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
     if avatar is not None:
         brain.on_emotion = avatar.set_emotion
+        start_ledge_feed(avatar)
     player = Player(
         cfg.audio.output_device,
         on_underflow=lambda n: print(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]", flush=True),

@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const net = require("net");
 const readline = require("readline");
-const { step, clampX, walkStep, chooseWalk } = require("./motion.js");
+const { step, clampX, walkStep, chooseWalk, floorFor, ledgeAreaFor } = require("./motion.js");
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -19,6 +19,7 @@ const H = parseInt(arg("height", "600"), 10);
 const PORT = parseInt(arg("port", "0"), 10);
 const TICK_MS = 16;
 const TALK_HOLD_MS = 1500; // 口が動いてからこの間は「話している」とみなして歩かない
+const SIT_CHANCE = 0.3; // ウィンドウのふちにいるとき、考えるたびに座る確率
 
 app.whenReady().then(() => {
   const area = screen.getPrimaryDisplay().workArea;
@@ -48,7 +49,12 @@ app.whenReady().then(() => {
   let lastTalk = 0;
   let visible = true;
   let nextThink = Date.now() + 5000; // 次に「歩こうかな」と考える時刻
-  const floorY = () => area.y + area.height - H; // 足元がタスクバーの上に着く位置
+  let ledges = []; // Python から届くウィンドウのふち [[x1, x2, y], ...]（DIP に直したもの）
+  let hipPx = H * 0.45; // ウィンドウ下端から腰までの高さ（画面側から届く）
+  let sitUntil = 0;
+  const bottom = () => area.y + area.height;
+  const floorY = () => floorFor(ledges, body.x, body.y, W, H, bottom());
+  const onLedge = () => floorY() < bottom() - H - 1;
   const sendPose = (mode) => {
     const dir = mode === "walk" ? Math.sign(body.targetX - body.x) || 1 : 0;
     const pose = `${mode}:${dir}`;
@@ -60,6 +66,9 @@ app.whenReady().then(() => {
   };
 
   ipcMain.on("hover", (_e, over) => win.setIgnoreMouseEvents(!over, { forward: true }));
+  ipcMain.on("metrics", (_e, m) => {
+    if (typeof m.hipPx === "number" && m.hipPx > 0) hipPx = m.hipPx;
+  });
   ipcMain.on("drag-start", () => {
     const c = screen.getCursorScreenPoint();
     grab = { dx: c.x - body.x, dy: c.y - body.y };
@@ -78,17 +87,28 @@ app.whenReady().then(() => {
     if (grab) {
       const c = screen.getCursorScreenPoint();
       body = { x: c.x - grab.dx, y: Math.min(c.y - grab.dy, floorY()), vy: 0, mode: "held" };
+    } else if (body.mode === "sit") {
+      // 座っているときは腰がふちの高さ。乗っていたウィンドウが動いたり閉じたりしたら落ちる
+      const standY = body.y - hipPx;
+      const stillThere = Math.abs(floorFor(ledges, body.x, standY, W, H, bottom()) - standY) <= 2;
+      if (!stillThere) body = { ...body, mode: "fall", vy: 0 };
+      else if (now >= sitUntil) body = { ...body, y: standY, mode: "stand" };
     } else if (body.mode === "walk") {
       body = talking ? { ...body, mode: "stand" } : walkStep(body, dt, floorY()); // 話すときは立ち止まる
     } else {
       body = step(body, dt, floorY());
       if (body.mode === "stand" && !talking && visible && now >= nextThink) {
         nextThink = now + 4000 + Math.random() * 6000;
-        const target = chooseWalk(body, W, area);
-        if (target !== null) body = { ...body, mode: "walk", targetX: target };
+        if (onLedge() && Math.random() < SIT_CHANCE) {
+          body = { ...body, y: body.y + hipPx, mode: "sit" };
+          sitUntil = now + 10000 + Math.random() * 20000;
+        } else {
+          const target = chooseWalk(body, W, ledgeAreaFor(ledges, body.x, body.y, W, H, area));
+          if (target !== null) body = { ...body, mode: "walk", targetX: target };
+        }
       }
     }
-    body.x = clampX(body.x, W, area);
+    if (body.mode !== "walk" && body.mode !== "sit") body.x = clampX(body.x, W, area);
     const [wx, wy] = win.getPosition();
     const nx = Math.round(body.x), ny = Math.round(body.y);
     if (wx !== nx || wy !== ny) win.setPosition(nx, ny);
@@ -125,6 +145,15 @@ app.whenReady().then(() => {
       else win.hide();
     }
     if (typeof cmd.mouth === "number" && cmd.mouth > 0.05) lastTalk = Date.now();
+    if (Array.isArray(cmd.ledges)) {
+      // Windows の実際の画素 → Electron の座標（拡大表示のとき違う）
+      ledges = cmd.ledges.map(([x1, x2, y]) => {
+        const a = screen.screenToDipPoint({ x: x1, y });
+        const b = screen.screenToDipPoint({ x: x2, y });
+        return [a.x, b.x, a.y];
+      });
+      return; // 画面側には送らない
+    }
     win.webContents.send("cmd", cmd);
   });
   rl.on("close", () => app.quit()); // Python 本体が終わったら（接続が切れたら）一緒に終わる

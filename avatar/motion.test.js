@@ -60,3 +60,25 @@ test("歩き出すかどうかは乱数で決め、目的地は画面内", () =>
   assert.ok(t >= 0 && t <= 1360 - 270);
   assert.ok(Math.abs(t - 500) >= 80); // ちょっとだけ動く、はしない
 });
+
+const { floorFor, ledgeAreaFor } = require("./motion.js");
+
+test("足元より下で一番高いふちに立つ。無ければタスクバー", () => {
+  const ledges = [[100, 600, 300], [0, 1360, 500]];
+  // ウィンドウ幅270、高さ450。足元の x はウィンドウ中央
+  assert.strictEqual(floorFor(ledges, 200, -200, 270, 450, 728), 300 - 450); // 足元(x=335, y=250)は1つ目のふちより上
+  assert.strictEqual(floorFor(ledges, 700, -200, 270, 450, 728), 500 - 450); // 1つ目からははみ出る
+  assert.strictEqual(floorFor([], 700, 0, 270, 450, 728), 728 - 450);
+});
+
+test("足元より上にあるふちには乗らない（瞬間移動しない）", () => {
+  const ledges = [[100, 600, 300]];
+  assert.strictEqual(floorFor(ledges, 200, 400 - 450 + 200, 270, 450, 728), 728 - 450);
+});
+
+test("ふちの上で歩ける範囲は、足元がふちから落ちない範囲", () => {
+  const area = { x: 0, y: 0, width: 1360, height: 728 };
+  const a = ledgeAreaFor([[100, 600, 300]], 200, 300 - 450, 270, 450, area);
+  assert.deepStrictEqual(a, { x: 100 - 135, y: 0, width: 500 + 270, height: 728 });
+  assert.deepStrictEqual(ledgeAreaFor([], 200, 278, 270, 450, area), area);
+});

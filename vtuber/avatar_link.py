@@ -27,6 +27,7 @@ class AvatarLink:
         self.sock = sock
         self.on_dead = on_dead  # アバターが止まったとき1回だけ呼ぶ
         self._dead = False
+        self._last_ledges: list | None = None
         self._lock = threading.Lock()
         self._commands: deque[dict] = deque(maxlen=MAX_PENDING)  # 相手が詰まっても無限に溜めない
         self._mouth: float | None = None
@@ -44,6 +45,14 @@ class AvatarLink:
 
     def set_visible(self, visible: bool) -> None:
         self._push({"visible": visible})
+
+    def set_ledges(self, ledges: list[tuple[int, int, int]]) -> None:
+        """乗れるウィンドウのふち。変わったときだけ送る。"""
+        as_lists = [list(l) for l in ledges]
+        if as_lists == self._last_ledges:
+            return
+        self._last_ledges = as_lists
+        self._push({"ledges": as_lists})
 
     def close(self) -> None:
         self._closed.set()

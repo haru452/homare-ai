@@ -50,6 +50,10 @@ async function loadVrm() {
   const center = new THREE.Vector3(0, box.min.y + visible / 2 - height * 0.02, 0);
   camera.position.set(0, center.y, distance);
   camera.lookAt(center);
+  camera.updateMatrixWorld(true);
+  // ウィンドウ下端から腰までの高さ（px）。座るときに、腰がちょうどふちに来るように使う
+  const hip = bone("hips").getWorldPosition(new THREE.Vector3()).project(camera);
+  window.homare.setMetrics({ hipPx: ((hip.y + 1) / 2) * window.innerHeight });
   if (vrm.lookAt) vrm.lookAt.target = camera;
   return vrm;
 }
@@ -132,15 +136,19 @@ function applyPose(t, dt) {
   const held = state.pose === "held";
   const fall = state.pose === "fall";
   const walk = state.pose === "walk";
+  const sit = state.pose === "sit";
   for (const leg of Object.values(legs)) {
     let swing = 0;
     if (held) swing = Math.sin(t * 6 + leg.phase) * 0.35;
     if (walk) swing = Math.sin(t * 7 + leg.phase) * 0.45;
-    if (leg.upper) leg.upper.rotation.x = swing - (fall ? 0.2 : 0);
+    let thigh = swing - (fall ? 0.2 : 0);
+    if (sit) thigh = -1.45; // 太ももを前へ（ふちに腰かける）
+    if (leg.upper) leg.upper.rotation.x = thigh;
     let knee = 0;
     if (held) knee = 0.3 + Math.max(0, swing);
     if (fall) knee = 0.4;
     if (walk) knee = Math.max(0, swing) * 1.2; // 後ろに振った足のひざを曲げる
+    if (sit) knee = 1.35 + Math.sin(t * 2.5 + leg.phase) * 0.25; // すねを下ろして、足をぶらぶら
     if (leg.lower) leg.lower.rotation.x = knee;
   }
   // 歩く方向へ体を向ける（真横だと顔が見えないので少し手前を向く）
@@ -150,7 +158,7 @@ function applyPose(t, dt) {
   for (const arm of Object.values(arms)) {
     if (arm.upper) arm.upper.rotation.x = walk ? -Math.sin(t * 7 + (arm.sign > 0 ? 0 : Math.PI)) * 0.35 : 0;
   }
-  return held ? 0.6 : fall ? -0.5 : 1.2; // 腕の下ろし具合（小さいほど上がる）
+  return held ? 0.6 : fall ? -0.5 : sit ? 1.0 : 1.2; // 腕の下ろし具合（小さいほど上がる）
 }
 
 const timer = new THREE.Timer();
