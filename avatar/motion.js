@@ -17,36 +17,8 @@ function step(state, dt, floorY) {
   return { ...state, y, vy };
 }
 
-const WALK_SPEED = 70; // px/s
-const WALK_CHANCE = 0.35; // 考えるたびに歩き出す確率
-const MIN_WALK = 80; // これより近い目的地には歩かない
-
-/** 目的地 targetX に向かって歩く。足場が無くなったら落ちる。 */
-function walkStep(state, dt, floorY) {
-  if (state.y < floorY) return { ...state, mode: "fall", vy: 0 };
-  const dir = Math.sign(state.targetX - state.x);
-  const x = state.x + dir * WALK_SPEED * dt;
-  if (dir === 0 || Math.sign(state.targetX - x) !== dir) {
-    return { x: state.targetX, y: state.y, vy: 0, mode: "stand" };
-  }
-  return { ...state, x };
-}
-
-/** 立っているときに「歩き出すか」を決める。歩くなら目的地の x、歩かないなら null。 */
-function chooseWalk(state, width, area, rand = Math.random) {
-  if (rand() > WALK_CHANCE) return null;
-  const min = area.x;
-  const max = area.x + area.width - width;
-  let target = min + rand() * (max - min);
-  if (Math.abs(target - state.x) < MIN_WALK) {
-    target = state.x + (target >= state.x ? MIN_WALK : -MIN_WALK);
-  }
-  target = Math.min(Math.max(target, min), max);
-  return Math.abs(target - state.x) >= MIN_WALK ? target : null;
-}
-
 function clampX(x, width, area) {
   return Math.min(Math.max(x, area.x), area.x + area.width - width);
 }
 
-module.exports = { step, clampX, walkStep, chooseWalk, GRAVITY, WALK_SPEED };
+module.exports = { step, clampX, GRAVITY };

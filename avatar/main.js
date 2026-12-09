@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const net = require("net");
 const readline = require("readline");
-const { step, clampX, walkStep, chooseWalk } = require("./motion.js");
+const { step, clampX } = require("./motion.js");
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(`--${name}`);
@@ -18,7 +18,6 @@ const W = parseInt(arg("width", "360"), 10);
 const H = parseInt(arg("height", "600"), 10);
 const PORT = parseInt(arg("port", "0"), 10);
 const TICK_MS = 16;
-const TALK_HOLD_MS = 1500; // 口が動いてからこの間は「話している」とみなして歩かない
 
 app.whenReady().then(() => {
   const area = screen.getPrimaryDisplay().workArea;
@@ -45,15 +44,10 @@ app.whenReady().then(() => {
   let body = { x: area.x + area.width - W, y: area.y + area.height - H, vy: 0, mode: "stand" };
   let grab = null; // つまんだときの、カーソルとウィンドウ左上の差
   let lastPose = "";
-  let lastTalk = 0;
-  let visible = true;
-  let nextThink = Date.now() + 5000; // 次に「歩こうかな」と考える時刻
   const floorY = () => area.y + area.height - H; // 足元がタスクバーの上に着く位置
-  const sendPose = (mode) => {
-    const dir = mode === "walk" ? Math.sign(body.targetX - body.x) || 1 : 0;
-    const pose = `${mode}:${dir}`;
+  const sendPose = (pose) => {
     if (pose !== lastPose) {
-      win.webContents.send("cmd", { pose: mode, dir });
+      win.webContents.send("cmd", { pose });
       process.stderr.write(`[avatar] ${lastPose} -> ${pose} at (${Math.round(body.x)}, ${Math.round(body.y)})\n`);
     }
     lastPose = pose;
@@ -74,19 +68,11 @@ app.whenReady().then(() => {
     const now = Date.now();
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
-    const talking = now - lastTalk < TALK_HOLD_MS;
     if (grab) {
       const c = screen.getCursorScreenPoint();
       body = { x: c.x - grab.dx, y: Math.min(c.y - grab.dy, floorY()), vy: 0, mode: "held" };
-    } else if (body.mode === "walk") {
-      body = talking ? { ...body, mode: "stand" } : walkStep(body, dt, floorY()); // 話すときは立ち止まる
     } else {
-      body = step(body, dt, floorY());
-      if (body.mode === "stand" && !talking && visible && now >= nextThink) {
-        nextThink = now + 4000 + Math.random() * 6000;
-        const target = chooseWalk(body, W, area);
-        if (target !== null) body = { ...body, mode: "walk", targetX: target };
-      }
+      body = step(body, dt, floorY()); // 放したら落ちて、タスクバーの上に立つ
     }
     body.x = clampX(body.x, W, area);
     const [wx, wy] = win.getPosition();
@@ -96,6 +82,15 @@ app.whenReady().then(() => {
   }, TICK_MS);
 
   ipcMain.handle("read-vrm", () => fs.promises.readFile(vrmPath));
+  // Mixamo のモーション。決まった名前だけ読む（無ければ null → 手作りの動き）
+  ipcMain.handle("read-animation", async (_e, name) => {
+    if (!["idle", "fall", "held"].includes(name)) return null;
+    try {
+      return await fs.promises.readFile(path.join(__dirname, "animations", `${name}.fbx`));
+    } catch {
+      return null;
+    }
+  });
   // VRM を表示できなかったら、見えない窓を残さずに終わる（理由は avatar.log に残る）
   ipcMain.on("fatal", (_event, message) => {
     process.stderr.write(`[avatar] 表示できませんでした: ${message}\n`);
@@ -120,11 +115,9 @@ app.whenReady().then(() => {
       return;
     }
     if ("visible" in cmd) {
-      visible = cmd.visible;
       if (cmd.visible) win.showInactive();
       else win.hide();
     }
-    if (typeof cmd.mouth === "number" && cmd.mouth > 0.05) lastTalk = Date.now();
     win.webContents.send("cmd", cmd);
   });
   rl.on("close", () => app.quit()); // Python 本体が終わったら（接続が切れたら）一緒に終わる

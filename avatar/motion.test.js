@@ -32,31 +32,3 @@ test("画面の外に出ない", () => {
   assert.strictEqual(clampX(500, 270, area), 500);
 });
 
-const { walkStep, chooseWalk, WALK_SPEED } = require("./motion.js");
-
-test("歩くと目的地へ近づき、着いたら立つ", () => {
-  const s = walkStep({ x: 100, y: 500, vy: 0, mode: "walk", targetX: 400 }, 1, 500);
-  assert.strictEqual(s.x, 100 + WALK_SPEED);
-  assert.strictEqual(s.mode, "walk");
-  const done = walkStep({ x: 395, y: 500, vy: 0, mode: "walk", targetX: 400 }, 1, 500);
-  assert.strictEqual(done.x, 400);
-  assert.strictEqual(done.mode, "stand");
-});
-
-test("左にも歩ける", () => {
-  const s = walkStep({ x: 400, y: 500, vy: 0, mode: "walk", targetX: 100 }, 1, 500);
-  assert.strictEqual(s.x, 400 - WALK_SPEED);
-});
-
-test("歩いている途中で足場が無くなったら落ちる", () => {
-  const s = walkStep({ x: 100, y: 300, vy: 0, mode: "walk", targetX: 400 }, 0.1, 500);
-  assert.strictEqual(s.mode, "fall");
-});
-
-test("歩き出すかどうかは乱数で決め、目的地は画面内", () => {
-  const area = { x: 0, y: 0, width: 1360, height: 728 };
-  assert.strictEqual(chooseWalk({ x: 500 }, 270, area, () => 0.9), null); // 歩かない
-  const t = chooseWalk({ x: 500 }, 270, area, (() => { const r = [0.1, 0.0]; return () => r.shift(); })());
-  assert.ok(t >= 0 && t <= 1360 - 270);
-  assert.ok(Math.abs(t - 500) >= 80); // ちょっとだけ動く、はしない
-});

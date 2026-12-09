@@ -187,3 +187,4 @@ def test_reports_dead_avatar_once():
     time.sleep(0.2)
     link.close()
     assert dead == [1]
+
