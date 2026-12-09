@@ -67,3 +67,20 @@ def test_screen_context_contains_rule():
 
     c = build_screen_context("これ何？")
     assert "これ何？" in c and "画像" in c and "1〜3文" in c
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["昨日アニメ見てたんだけど", "画面遷移ってどう作る？", "YouTube見れる？", "本物に見える", "見ていい？", "それ見てる"],
+)
+def test_ordinary_chat_is_not_screen(text):
+    assert detect_intent(text) == Intent.CHAT
+
+
+@pytest.mark.parametrize("text", ["何が見える？", "これ見て", "画面見て", "画面どう？", "今の見て！"])
+def test_screen_requests(text):
+    assert detect_intent(text) == Intent.SCREEN
+
+
+def test_polite_request_is_screen():
+    assert detect_intent("これ見てください") == Intent.SCREEN

@@ -1,5 +1,6 @@
 """合図の言葉で話し方を切り替え、LLMに渡す文章を組み立てる。"""
 
+import re
 from enum import Enum
 
 from vtuber.search import SearchResult
@@ -7,7 +8,12 @@ from vtuber.unity_log import UnityError
 
 ERROR_WORDS = ("エラー", "error")
 SEARCH_WORDS = ("調べて", "検索して", "ググって")
-SCREEN_WORDS = ("画面", "見て", "見える", "見れる")
+# 画面を見てほしいときの言い方。ただの言葉の一部（「見てた」「画面遷移」「本物に見える」）では反応しない
+SCREEN_PATTERNS = (
+    re.compile(r"画面(を|の|に|って)?(見|み|どう|何|なに|映)"),  # 「画面見て」「画面どう？」
+    re.compile(r"見て(?![たるいまもして])"),  # 「これ見て」（「見てた」「見ていい」は除く）
+    re.compile(r"(今|何|なに|これ|それ|どう).*(見える|見れる|見えてる)[？?]"),  # 「何が見える？」
+)
 
 
 class Intent(Enum):
@@ -23,7 +29,7 @@ def detect_intent(text: str) -> Intent:
         return Intent.ERROR
     if any(w in text for w in SEARCH_WORDS):
         return Intent.SEARCH  # 画面より先: 画面の中身を検索APIに送らないため
-    if any(w in text for w in SCREEN_WORDS):
+    if any(p.search(text) for p in SCREEN_PATTERNS):
         return Intent.SCREEN
     return Intent.CHAT
 
