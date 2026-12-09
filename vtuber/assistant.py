@@ -1,0 +1,79 @@
+"""合図の言葉に応じて、雑談・エラー解説・調べものを切り替える。
+
+respond() は run_turn の reply としてそのまま使える。先に「ちょっと見てみるね。」を
+yield するので、ログ読み取りや検索をしているあいだにその声が流れる。
+"""
+
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+from vtuber.brain import Brain
+from vtuber.router import Intent, build_error_context, build_search_context, detect_intent
+from vtuber.search import SearchError, SearchResult, SerperSearch
+from vtuber.unity_log import UnityError, find_latest_error, read_tail
+
+SHOWN_URLS = 3
+
+
+class Assistant:
+    def __init__(
+        self,
+        brain: Brain,
+        searcher: SerperSearch | None,
+        log_path: Path,
+        show: Callable[[str], None],
+    ):
+        self.brain = brain
+        self.searcher = searcher
+        self.log_path = log_path
+        self.show = show
+        self.last_error: UnityError | None = None
+
+    def respond(self, user_text: str) -> Iterator[str]:
+        intent = detect_intent(user_text)
+        if intent is Intent.ERROR:
+            yield from self._explain_error(user_text)
+        elif intent is Intent.SEARCH:
+            yield from self._search(user_text)
+        else:
+            yield from self.brain.stream_reply(user_text)
+
+    def _explain_error(self, user_text: str) -> Iterator[str]:
+        yield "ちょっと見てみるね。"
+        log_text = read_tail(self.log_path)
+        if log_text is None:
+            yield "Unityのログが見つからないや。Unityを起動してるか確認してね。"
+            return
+        error = find_latest_error(log_text)
+        if error is None:
+            yield "今はエラー出てないみたい。"
+            return
+        self.last_error = error
+        self.show(error.text)
+        if self.searcher is None:
+            self.show("（検索APIキーが無いので、エラー文だけで考えます）")
+        results = self._run_search(error.query, japanese=False)
+        yield from self.brain.stream_reply(user_text, build_error_context(user_text, error, results))
+
+    def _search(self, user_text: str) -> Iterator[str]:
+        if self.searcher is None:
+            yield "検索のAPIキーが設定されてないから、調べられないや。"
+            return
+        yield "調べてみるね。"
+        extra = self.last_error.text if self.last_error else None
+        query = self.brain.make_search_query(user_text, extra)
+        self.show(f"検索: {query}")
+        results = self._run_search(query, japanese=True)
+        yield from self.brain.stream_reply(user_text, build_search_context(user_text, query, results))
+
+    def _run_search(self, query: str, japanese: bool) -> list[SearchResult]:
+        if self.searcher is None:
+            return []
+        try:
+            results = self.searcher.search(query, japanese)
+        except SearchError as e:
+            self.show(f"（{e}）")
+            return []
+        for r in results[:SHOWN_URLS]:
+            self.show(f"{r.title} {r.url}")
+        return results

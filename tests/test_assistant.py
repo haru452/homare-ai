@@ -1,0 +1,100 @@
+import json
+
+import httpx
+
+from vtuber.assistant import Assistant
+from vtuber.brain import Brain
+from vtuber.config import LlmConfig
+from vtuber.search import SerperSearch
+
+COMPILE = "Assets/Scripts/Player.cs(12,5): error CS0103: The name 'speed' does not exist in the current context"
+CFG = LlmConfig(host="http://ollama.test", model="gemma3:12b", max_history_turns=10, num_predict=200, keep_alive="30m")
+
+
+class Env:
+    def __init__(self, tmp_path, log_text=COMPILE + "\n", search_status=200, with_search=True):
+        self.llm_requests = []
+        self.search_bodies = []
+        self.shown = []
+        self.log = tmp_path / "Editor.log"
+        if log_text is not None:
+            self.log.write_text(log_text, encoding="utf-8")
+
+        def llm(request):
+            body = json.loads(request.content)
+            self.llm_requests.append(body)
+            if body.get("stream") is False:
+                return httpx.Response(200, json={"message": {"content": "検索語"}, "done": True})
+            line = json.dumps({"message": {"content": "やっほー。"}, "done": True})
+            return httpx.Response(200, text=line + "\n")
+
+        def serper(request):
+            self.search_bodies.append(json.loads(request.content))
+            if search_status != 200:
+                return httpx.Response(search_status)
+            return httpx.Response(200, json={"organic": [{"title": "T", "link": "https://a", "snippet": "S"}]})
+
+        brain = Brain(httpx.Client(transport=httpx.MockTransport(llm)), CFG, "SYSTEM")
+        searcher = SerperSearch(httpx.Client(transport=httpx.MockTransport(serper)), "k") if with_search else None
+        self.assistant = Assistant(brain, searcher, self.log, self.shown.append)
+
+
+def test_chat_makes_no_search(tmp_path):
+    env = Env(tmp_path)
+    assert list(env.assistant.respond("やあ")) == ["やっほー。"]
+    assert env.search_bodies == []
+    assert len(env.llm_requests) == 1
+
+
+def test_error_flow_explains_latest_error(tmp_path):
+    env = Env(tmp_path)
+    out = list(env.assistant.respond("このエラー何？"))
+    assert out == ["ちょっと見てみるね。", "やっほー。"]
+    assert "error CS0103" in env.llm_requests[-1]["messages"][-1]["content"]
+    assert env.shown[0] == COMPILE
+    assert any("https://a" in s for s in env.shown)
+    assert env.search_bodies[-1]["q"].startswith("error CS0103")
+    assert "gl" not in env.search_bodies[-1]
+
+
+def test_error_flow_without_log(tmp_path):
+    env = Env(tmp_path, log_text=None)
+    assert list(env.assistant.respond("エラー見て")) == [
+        "ちょっと見てみるね。",
+        "Unityのログが見つからないや。Unityを起動してるか確認してね。",
+    ]
+
+
+def test_error_flow_no_error_in_log(tmp_path):
+    env = Env(tmp_path, log_text="Refresh completed\n")
+    assert list(env.assistant.respond("エラー出てる？"))[-1] == "今はエラー出てないみたい。"
+    assert env.llm_requests == []
+
+
+def test_search_failure_falls_back_to_no_results(tmp_path):
+    env = Env(tmp_path, search_status=500)
+    list(env.assistant.respond("このエラー何？"))
+    assert "（検索結果なし）" in env.llm_requests[-1]["messages"][-1]["content"]
+
+
+def test_error_flow_without_key_still_explains(tmp_path):
+    env = Env(tmp_path, with_search=False)
+    out = list(env.assistant.respond("このエラー何？"))
+    assert out[-1] == "やっほー。"
+    assert any("検索APIキーが無い" in s for s in env.shown)
+
+
+def test_search_uses_last_error_for_this(tmp_path):
+    env = Env(tmp_path)
+    list(env.assistant.respond("このエラー何？"))
+    out = list(env.assistant.respond("これについて調べて"))
+    assert out == ["調べてみるね。", "やっほー。"]
+    query_request = [b for b in env.llm_requests if b.get("stream") is False][-1]
+    assert "error CS0103" in query_request["messages"][-1]["content"]
+    assert env.search_bodies[-1] == {"q": "検索語", "num": 5, "gl": "jp", "hl": "ja"}
+    assert "検索: 検索語" in env.shown
+
+
+def test_search_without_key_says_so(tmp_path):
+    env = Env(tmp_path, with_search=False)
+    assert list(env.assistant.respond("Unity調べて")) == ["検索のAPIキーが設定されてないから、調べられないや。"]
