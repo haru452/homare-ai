@@ -1,0 +1,80 @@
+"""config.yaml を読み込んで、型付きの設定オブジェクトにする。"""
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass(frozen=True)
+class CharacterConfig:
+    name: str
+    persona: str
+    speaker_id: int
+
+
+@dataclass(frozen=True)
+class LlmConfig:
+    host: str
+    model: str
+    max_history_turns: int
+    num_predict: int
+    keep_alive: str
+
+
+@dataclass(frozen=True)
+class TtsConfig:
+    host: str
+    speed_scale: float
+
+
+@dataclass(frozen=True)
+class AudioConfig:
+    output_device: str | None
+
+
+@dataclass(frozen=True)
+class Config:
+    character: CharacterConfig
+    llm: LlmConfig
+    tts: TtsConfig
+    audio: AudioConfig
+
+
+def _get(data: dict[str, Any], dotted: str) -> Any:
+    node: Any = data
+    for key in dotted.split("."):
+        if not isinstance(node, dict) or key not in node:
+            raise ValueError(f"config.yaml に {dotted} がありません")
+        node = node[key]
+    return node
+
+
+def load_config(path: Path) -> Config:
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    except FileNotFoundError as e:
+        raise ValueError(f"設定ファイル {path} が見つかりません") from e
+    except yaml.YAMLError as e:
+        raise ValueError(f"設定ファイル {path} が読めません（書き方の誤り）: {e}") from e
+    return Config(
+        character=CharacterConfig(
+            name=str(_get(data, "character.name")),
+            persona=str(_get(data, "character.persona")),
+            speaker_id=int(_get(data, "character.speaker_id")),
+        ),
+        llm=LlmConfig(
+            host=str(_get(data, "llm.host")),
+            model=str(_get(data, "llm.model")),
+            max_history_turns=int(_get(data, "llm.max_history_turns")),
+            num_predict=int(_get(data, "llm.num_predict")),
+            keep_alive=str(_get(data, "llm.keep_alive")),
+        ),
+        tts=TtsConfig(
+            host=str(_get(data, "tts.host")),
+            speed_scale=float(_get(data, "tts.speed_scale")),
+        ),
+        audio=AudioConfig(output_device=_get(data, "audio.output_device")),
+    )

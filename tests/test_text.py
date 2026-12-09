@@ -1,0 +1,33 @@
+from vtuber.text import clean_for_speech, split_sentences
+
+
+def test_split_returns_complete_sentences():
+    assert split_sentences("おっ、いいね！次いこう。まだ") == (["おっ、いいね！", "次いこう。"], "まだ")
+
+
+def test_split_keeps_consecutive_marks_together():
+    assert split_sentences("マジで！？すごい") == (["マジで！？"], "すごい")
+
+
+def test_split_holds_trailing_mark_until_next_char():
+    assert split_sentences("いいね！") == ([], "いいね！")
+
+
+def test_split_keeps_remainder():
+    assert split_sentences("句点なし") == ([], "句点なし")
+
+
+def test_split_on_newline_and_drops_empty():
+    assert split_sentences("一行目\n\n二行目\nあ") == (["一行目", "二行目"], "あ")
+
+
+def test_clean_for_speech_removes_markdown_and_emoji():
+    assert clean_for_speech("**ナイス**ジャンプ😆！") == "ナイスジャンプ！"
+
+
+def test_clean_for_speech_returns_empty_for_symbols_only():
+    assert clean_for_speech("✨🎮✨") == ""
+
+
+def test_clean_for_speech_keeps_japanese_punctuation():
+    assert clean_for_speech("「よし」、いけ…！") == "「よし」、いけ…！"

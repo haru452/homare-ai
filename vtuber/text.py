@@ -1,0 +1,44 @@
+"""LLMの出力を文ごとに区切り、読み上げに向かない文字を取り除く。"""
+
+import unicodedata
+
+SENTENCE_END = set("。！？!?\n")
+MARKDOWN_CHARS = set("*#_`~>[]")
+INVISIBLE = {"️", "‍"}  # 異体字セレクタ、ZWJ（絵文字の結合用）
+
+
+def split_sentences(buffer: str) -> tuple[list[str], str]:
+    """完成した文のリストと、まだ文末が来ていない残りを返す。
+
+    連続する文末記号（「！？」など）は同じ文に含める。バッファが文末記号で
+    終わっている場合は続きが来るかもしれないので、残りとして返す。
+    """
+    sentences: list[str] = []
+    start = 0
+    i = 0
+    while i < len(buffer):
+        if buffer[i] in SENTENCE_END:
+            j = i
+            while j < len(buffer) and buffer[j] in SENTENCE_END:
+                j += 1
+            if j == len(buffer):
+                break
+            sentence = buffer[start:j].strip()
+            if sentence:
+                sentences.append(sentence)
+            start = j
+            i = j
+        else:
+            i += 1
+    return sentences, buffer[start:]
+
+
+def clean_for_speech(text: str) -> str:
+    kept = [
+        ch
+        for ch in text
+        if ch not in MARKDOWN_CHARS
+        and ch not in INVISIBLE
+        and unicodedata.category(ch) != "So"
+    ]
+    return "".join(kept).strip()
