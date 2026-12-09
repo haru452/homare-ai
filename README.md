@@ -11,7 +11,7 @@
 
 ```bash
 python -m venv .venv
-.venv/Scripts/python -m pip install httpx pyyaml numpy sounddevice pytest
+.venv/Scripts/python -m pip install -e . pytest
 ```
 
 ## 起動
@@ -21,6 +21,17 @@ python -m venv .venv
 ```
 
 `exit` か Ctrl+C で終了します。各返事のあとに `[最初の声まで X秒 / 全体 Y秒]` が出ます。
+
+## 声で話す
+
+`config.yaml` の `voice.enabled: true`（既定）なら、マイクに話しかけるだけで返事します。文字の入力もそのまま使えます。
+
+- 話し終わって0.7秒黙ると返事が始まります（`voice.end_silence_ms`）
+- ひまりが話している途中で話しかけると、止まってこちらの話を聞きます
+- **Alt+V** でミュート／解除（ゲームを操作中でも効きます。`voice.mute_hotkey` で変更可）
+- 初回の起動は音声認識モデルのダウンロードと準備で1〜2分かかります
+- GPUメモリ（VRAM）は gemma3・音声認識・VOICEVOX で約12GB使います。重いときは `voice.stt_model: small` にしてください
+- マイクが使えないときは、キーボードだけで動きます
 
 ## Unityのエラーを聞く・調べてもらう
 
