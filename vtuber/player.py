@@ -27,3 +27,9 @@ class Player:
         samples, rate = decode_wav(wav)
         sd.play(samples, rate, device=self.device)
         sd.wait()
+
+    def stop(self) -> None:
+        """別スレッドから呼ぶと、再生中の play() がすぐ戻る。"""
+        import sounddevice as sd
+
+        sd.stop()

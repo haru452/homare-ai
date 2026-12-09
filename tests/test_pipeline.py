@@ -100,3 +100,47 @@ def test_run_turn_skips_sentence_when_playback_fails():
     stats = run_turn("やあ", reply=lambda t: iter(["一。", "二。"]), synthesize=encode, play=play)
     assert played == ["二。".encode()]
     assert stats.skipped == ["一。"]
+
+
+def test_cancel_stops_remaining_sentences():
+    cancel = threading.Event()
+    played = []
+
+    def play(wav):
+        played.append(wav)
+        cancel.set()
+
+    stats = run_turn("やあ", reply=lambda t: iter(["一。", "二。", "三。"]), synthesize=encode, play=play, cancel=cancel)
+    assert played == ["一。".encode()]
+    assert stats.cancelled
+    assert stats.spoken == ["一。"]
+
+
+def test_cancel_before_first_audio_plays_nothing():
+    cancel = threading.Event()
+    cancel.set()
+    played = []
+    stats = run_turn("やあ", reply=lambda t: iter(["一。"]), synthesize=encode, play=played.append, cancel=cancel)
+    assert played == []
+    assert stats.cancelled
+
+
+def test_cancel_closes_reply_generator():
+    cancel = threading.Event()
+    closed = threading.Event()
+
+    def reply(text):
+        try:
+            yield "一。"
+            yield "二。"
+            yield "三。"
+        finally:
+            closed.set()
+
+    run_turn("やあ", reply=reply, synthesize=encode, play=lambda w: cancel.set(), cancel=cancel)
+    assert closed.wait(timeout=2)
+
+
+def test_not_cancelled_by_default():
+    stats = run_turn("やあ", reply=lambda t: iter(["一。"]), synthesize=encode, play=lambda w: None)
+    assert stats.cancelled is False

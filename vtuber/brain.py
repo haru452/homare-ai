@@ -74,7 +74,10 @@ class Brain:
         rest = buffer.strip()
         if rest:
             yield rest
-        self.history += [user_msg, {"role": "assistant", "content": full.strip()}]
+        self.remember(user_text, full.strip())
+
+    def remember(self, user_text: str, reply_text: str) -> None:
+        self.history += [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply_text}]
         self.history = self.history[-self.cfg.max_history_turns * 2 :]
 
 

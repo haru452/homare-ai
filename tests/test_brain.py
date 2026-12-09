@@ -158,3 +158,10 @@ def test_make_search_query_raises_llm_error_on_odd_reply():
     brain = Brain(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))), make_cfg(), "SYSTEM")
     with pytest.raises(LlmError):
         brain.make_search_query("Unity調べて")
+
+
+def test_remember_adds_and_trims_history():
+    brain = make_brain([], max_history_turns=1)
+    brain.remember("q1", "a1")
+    brain.remember("q", "a")
+    assert brain.history == [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]
