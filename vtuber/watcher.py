@@ -27,6 +27,9 @@ class ScreenWatcher:
         """ユーザーとのやりとりがあった。しばらくは話しかけない。"""
         self._last_touch = self.clock()
 
+    def quiet_elapsed(self) -> bool:
+        return self.clock() - self._last_touch >= self.quiet_after
+
     def tick(self) -> bool:
         now = self.clock()
         if not self.enabled or now - self._last_look < self.interval:

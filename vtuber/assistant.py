@@ -4,6 +4,7 @@ respond() は run_turn の reply としてそのまま使える。先に「ち�
 yield するので、ログ読み取りや検索をしているあいだにその声が流れる。
 """
 
+import unicodedata
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -23,6 +24,13 @@ from vtuber.timer import MAX_SECONDS, Timers, format_duration, is_duration_answe
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
 
 SHOWN_URLS = 3
+
+
+def _is_pass(sentence: str) -> bool:
+    """モデルの「言うことなし」。「PASSWORD欄が…」のような普通の文は含めない。"""
+    text = unicodedata.normalize("NFKC", sentence)
+    text = "".join(ch for ch in text if unicodedata.category(ch)[0] in "LN").upper()
+    return text in ("PASS", "パス")
 SPONTANEOUS_TEXT = "（ほまれが自分から画面を見て話しかけた）"  # 履歴に残す「きっかけ」
 
 
@@ -139,30 +147,35 @@ class Assistant:
         return f"{self.timers.add(sec)}のタイマーをセットしたよ。"
 
     def look_spontaneously(self) -> Iterator[str]:
-        """自分から画面を見て、言うことがあれば話す。無ければ何も言わず、履歴にも残さない。"""
+        """自分から画面を見て、言うことがあれば話す。無ければ何も言わない。
+
+        話した内容は brain.remember_aside で最新の1つだけ覚える（本当の会話を押し出さない）。
+        画面の「指紋」は最後まで見終えたときだけ更新する（失敗やさえぎりのときは、次にまた見る）。
+        """
         if self.capture is None:
             return
         try:
-            if self.fingerprint is not None:
-                current = self.fingerprint()
-                if not screen_changed(self._last_fingerprint, current):
-                    return  # 画面がほとんど変わっていない。モデルに見せずに黙る
-                self._last_fingerprint = current
+            current = self.fingerprint() if self.fingerprint is not None else None
+            if current is not None and not screen_changed(self._last_fingerprint, current):
+                return  # 画面がほとんど変わっていない。モデルに見せずに黙る
             png = self.capture()
         except Exception:
             return
         context = build_spontaneous_context(self.last_spontaneous)
-        reply = self.brain.stream_reply(SPONTANEOUS_TEXT, context, images=[png])
-        first = next(reply, None)
-        if first is None or "PASS" in first.upper():
-            reply.close()  # 最後まで読まないので、履歴には残らない
-            return
-        said = first
-        yield first
+        reply = self.brain.stream_reply(SPONTANEOUS_TEXT, context, images=[png], remember=False)
+        said = ""
         for sentence in reply:
+            if _is_pass(sentence):
+                if not said:
+                    reply.close()  # 言うことなし。続きは読まない
+                    break
+                continue
             said += sentence
             yield sentence
-        self.last_spontaneous = said
+        self._last_fingerprint = current
+        if said:
+            self.last_spontaneous = said
+            self.brain.remember_aside(SPONTANEOUS_TEXT, said)
 
     def _look(self, user_text: str) -> Iterator[str]:
         if self.capture is None:

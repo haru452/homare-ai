@@ -216,7 +216,9 @@ def main() -> None:
 
     def is_idle_for_look() -> bool:
         # 列に入れたあとで話しかけられていないか、取り出した時点でもう一度確かめる
-        return watcher.enabled and avatar_visible[0] and (listener is None or listener.segmenter.recording is None)
+        if not (watcher.enabled and inbox.empty() and watcher.quiet_elapsed() and avatar_visible[0]):
+            return False
+        return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
 
     def on_speech_start() -> None:
         watcher.touch()
@@ -316,6 +318,11 @@ def main() -> None:
                 turns.end()
                 watcher.touch()  # 返事のあとしばらくは自分から話しかけない
                 schedule_neutral()
+            if stats.cancelled and kind == "look":
+                if stats.spoken:  # 途中まで話した分だけ覚える
+                    brain.remember_aside(SPONTANEOUS_TEXT, "".join(stats.spoken))
+                print("[さえぎられました]")
+                continue
             if stats.cancelled:
                 brain.settle_interrupted(text, "".join(stats.spoken))
                 print("[さえぎられました]")

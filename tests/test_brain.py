@@ -219,3 +219,22 @@ def test_no_tag_reports_neutral():
 def test_system_prompt_asks_for_emotion_tag():
     p = build_system_prompt(CHARACTER)
     assert "[joy]" in p and "[sorrow]" in p
+
+
+def test_stream_reply_without_remember():
+    brain = make_brain([["見えたよ。"]])
+    list(brain.stream_reply("x", remember=False))
+    assert brain.history == []
+
+
+def test_remember_aside_keeps_only_latest_and_hides_from_search():
+    bodies = []
+    brain = make_query_brain("Unity 物理", bodies)
+    brain.remember("本当の質問", "本当の答え")
+    brain.remember_aside("（自分から）", "Slackで田中さんから連絡が来てるね")
+    brain.remember_aside("（自分から）", "Unity開いてるね")
+    contents = [m["content"] for m in brain.history]
+    assert contents.count("（自分から）") == 1 and "Unity開いてるね" in contents
+    brain.make_search_query("これについて調べて")
+    sent = bodies[-1]["messages"][-1]["content"]
+    assert "田中" not in sent and "Unity開いてるね" not in sent and "本当の質問" in sent

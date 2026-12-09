@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import httpx
 
 from vtuber.assistant import Assistant
@@ -284,3 +286,31 @@ def test_spontaneous_skips_unchanged_screen(tmp_path):
     calls = len(env.llm_requests)
     assert list(env.assistant.look_spontaneously()) == []
     assert len(env.llm_requests) == calls  # 同じ画面ならモデルに見せない
+
+
+@pytest.mark.parametrize("answer", ["パス", "pass。", "ＰＡＳＳ", "[neutral]", ""])
+def test_spontaneous_pass_variants_and_empty_are_silent(tmp_path, answer):
+    env = make_spontaneous_env(tmp_path, answer)
+    assert list(env.assistant.look_spontaneously()) == []
+    assert env.assistant.brain.history == []
+
+
+def test_password_is_not_pass(tmp_path):
+    env = make_spontaneous_env(tmp_path, "PASSWORD欄が空だよ。")
+    assert list(env.assistant.look_spontaneously()) == ["PASSWORD欄が空だよ。"]
+
+
+def test_fingerprint_is_kept_only_after_success(tmp_path):
+    import numpy as np
+
+    env = make_spontaneous_env(tmp_path, "お、Unity開いてるね。")
+    env.assistant.fingerprint = lambda: np.zeros((18, 32), np.uint8)
+    good_capture = env.assistant.capture
+
+    def boom():
+        raise OSError("locked")
+
+    env.assistant.capture = boom
+    assert list(env.assistant.look_spontaneously()) == []
+    env.assistant.capture = good_capture
+    assert list(env.assistant.look_spontaneously()) == ["お、Unity開いてるね。"]  # 失敗した画面はまだ見ていない扱い

@@ -44,9 +44,14 @@ class Brain:
         self.system_prompt = system_prompt
         self.history: list[dict] = []
         self.on_emotion: Callable[[str], None] = lambda e: None
+        self._aside_markers: set[str] = set()  # 自分から話しかけたときの「きっかけ」の文
 
     def stream_reply(
-        self, user_text: str, context: str | None = None, images: list[bytes] | None = None
+        self,
+        user_text: str,
+        context: str | None = None,
+        images: list[bytes] | None = None,
+        remember: bool = True,
     ) -> Iterator[str]:
         """context・images があればLLMにはそれを送り、履歴には user_text だけを残す。"""
         user_msg = {"role": "user", "content": user_text}
@@ -99,7 +104,8 @@ class Brain:
         rest = buffer.strip()
         if rest:
             yield rest
-        self.remember(user_text, full.strip())
+        if remember:
+            self.remember(user_text, full.strip())
 
     def settle_interrupted(self, user_text: str, spoken: str) -> None:
         """さえぎられたターンの履歴を「実際に話し終えた分」にそろえる。
@@ -112,6 +118,26 @@ class Brain:
         else:
             self.remember(user_text, spoken)
 
+    def remember_aside(self, marker: str, reply_text: str) -> None:
+        """自分から話しかけた内容を覚える。最新の1つだけ残し、本当の会話を押し出さない。
+
+        画面から読んだ内容を含むので、検索語づくりには使わない（make_search_query で除く）。
+        """
+        self._aside_markers.add(marker)
+        kept: list[dict] = []
+        skip_next = False
+        for m in self.history:
+            if skip_next:
+                skip_next = False
+                if m["role"] == "assistant":
+                    continue
+            if m["role"] == "user" and m["content"] == marker:
+                skip_next = True
+                continue
+            kept.append(m)
+        self.history = kept
+        self.remember(marker, reply_text)
+
     def remember(self, user_text: str, reply_text: str) -> None:
         self.history += [{"role": "user", "content": user_text}, {"role": "assistant", "content": reply_text}]
         self.history = self.history[-self.cfg.max_history_turns * 2 :]
@@ -119,7 +145,15 @@ class Brain:
 
     def make_search_query(self, request: str, extra: str | None = None) -> str:
         lines = []
+        skip_next = False
         for m in self.history[-QUERY_HISTORY_MESSAGES:]:
+            if skip_next:  # 自分から画面について話した内容は、外の検索に送らない
+                skip_next = False
+                if m["role"] == "assistant":
+                    continue
+            if m["role"] == "user" and m["content"] in self._aside_markers:
+                skip_next = True
+                continue
             who = "ユーザー" if m["role"] == "user" else "キャラ"
             lines.append(f"{who}: {m['content']}")
         if extra:

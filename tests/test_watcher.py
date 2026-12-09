@@ -45,3 +45,13 @@ def test_watcher_disabled():
     w.enabled = False
     now[0] = 600
     assert w.tick() is False and due == []
+
+
+def test_quiet_elapsed():
+    w, now, _, _ = make()
+    now[0] = 100
+    w.touch()
+    now[0] = 110
+    assert w.quiet_elapsed() is False
+    now[0] = 121
+    assert w.quiet_elapsed() is True
