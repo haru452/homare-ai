@@ -116,6 +116,15 @@ app.whenReady().then(() => {
   }, TICK_MS);
 
   ipcMain.handle("read-vrm", () => fs.promises.readFile(vrmPath));
+  // Mixamo のモーション。決まった名前だけ読む（無ければ null → 手作りの動き）
+  ipcMain.handle("read-animation", async (_e, name) => {
+    if (!["walk", "idle", "sit", "fall", "held"].includes(name)) return null;
+    try {
+      return await fs.promises.readFile(path.join(__dirname, "animations", `${name}.fbx`));
+    } catch {
+      return null;
+    }
+  });
   // VRM を表示できなかったら、見えない窓を残さずに終わる（理由は avatar.log に残る）
   ipcMain.on("fatal", (_event, message) => {
     process.stderr.write(`[avatar] 表示できませんでした: ${message}\n`);
