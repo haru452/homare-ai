@@ -156,3 +156,13 @@ def test_look_capture_failure(tmp_path):
 def test_look_without_capture(tmp_path):
     env = make_look_env(tmp_path, None)
     assert list(env.assistant.respond("画面見て")) == ["画面は見られないや。"]
+
+
+def test_hide_calls_visibility_without_llm(tmp_path):
+    env = Env(tmp_path)
+    visibility = []
+    env.assistant.on_visibility = visibility.append
+    assert list(env.assistant.respond("ちょっとどいて")) == ["はーい、隠れるね。"]
+    assert list(env.assistant.respond("戻って")) == ["ただいま！"]
+    assert visibility == [False, True]
+    assert env.llm_requests == []

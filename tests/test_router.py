@@ -84,3 +84,17 @@ def test_screen_requests(text):
 
 def test_polite_request_is_screen():
     assert detect_intent("これ見てください") == Intent.SCREEN
+
+
+@pytest.mark.parametrize(
+    "text,intent",
+    [
+        ("ちょっとどいて", Intent.HIDE),
+        ("消えて", Intent.HIDE),
+        ("エラー出たから隠れて", Intent.HIDE),
+        ("戻って", Intent.SHOW),
+        ("出てきて", Intent.SHOW),
+    ],
+)
+def test_hide_show_priority(text, intent):
+    assert detect_intent(text) == intent

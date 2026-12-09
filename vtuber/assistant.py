@@ -29,17 +29,25 @@ class Assistant:
         log_path: Path,
         show: Callable[[str], None],
         capture: Callable[[], bytes] | None = None,
+        on_visibility: Callable[[bool], None] = lambda visible: None,
     ):
         self.brain = brain
         self.searcher = searcher
         self.log_path = log_path
         self.show = show
         self.capture = capture
+        self.on_visibility = on_visibility
         self.last_error: UnityError | None = None
 
     def respond(self, user_text: str) -> Iterator[str]:
         intent = detect_intent(user_text)
-        if intent is Intent.ERROR:
+        if intent is Intent.HIDE:
+            self.on_visibility(False)
+            yield "はーい、隠れるね。"
+        elif intent is Intent.SHOW:
+            self.on_visibility(True)
+            yield "ただいま！"
+        elif intent is Intent.ERROR:
             yield from self._explain_error(user_text)
         elif intent is Intent.SEARCH:
             yield from self._search(user_text)

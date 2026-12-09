@@ -8,6 +8,8 @@ from vtuber.unity_log import UnityError
 
 ERROR_WORDS = ("エラー", "error")
 SEARCH_WORDS = ("調べて", "検索して", "ググって")
+HIDE_WORDS = ("どいて", "消えて", "隠れて")
+SHOW_WORDS = ("戻って", "出てきて")
 # 画面を見てほしいときの言い方。ただの言葉の一部（「見てた」「画面遷移」「本物に見える」）では反応しない
 SCREEN_PATTERNS = (
     re.compile(r"画面(を|の|に|って)?(見|み|どう|何|なに|映)"),  # 「画面見て」「画面どう？」
@@ -21,9 +23,16 @@ class Intent(Enum):
     ERROR = "error"
     SEARCH = "search"
     SCREEN = "screen"
+    HIDE = "hide"
+    SHOW = "show"
 
 
 def detect_intent(text: str) -> Intent:
+    # アバターを消す・戻すは短い命令なので、ほかの合図より先に見る
+    if any(w in text for w in HIDE_WORDS):
+        return Intent.HIDE
+    if any(w in text for w in SHOW_WORDS):
+        return Intent.SHOW
     lowered = text.lower()
     if any(w in lowered for w in ERROR_WORDS):
         return Intent.ERROR
