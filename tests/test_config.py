@@ -97,3 +97,17 @@ def test_load_config_without_avatar_section(tmp_path):
     path.write_text(text, encoding="utf-8")
     a = load_config(path).avatar
     assert a.enabled is False and a.vrm_path is None
+
+
+def test_load_config_reads_look_section(tmp_path):
+    path = tmp_path / "config.yaml"
+    shutil.copy(ROOT_CONFIG, path)
+    look = load_config(path).look
+    assert (look.enabled, look.interval_sec, look.quiet_after_sec) == (True, 60, 20)
+
+
+def test_load_config_without_look_section(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").split("look:")[0]
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    assert load_config(path).look.enabled is False

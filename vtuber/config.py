@@ -71,6 +71,16 @@ DEFAULT_AVATAR = AvatarConfig(enabled=False, vrm_path=None, width=360, height=60
 
 
 @dataclass(frozen=True)
+class LookConfig:
+    enabled: bool
+    interval_sec: int
+    quiet_after_sec: int
+
+
+DEFAULT_LOOK = LookConfig(enabled=False, interval_sec=60, quiet_after_sec=20)
+
+
+@dataclass(frozen=True)
 class Config:
     character: CharacterConfig
     llm: LlmConfig
@@ -79,6 +89,7 @@ class Config:
     unity: UnityConfig = UnityConfig(log_path=None)
     voice: VoiceConfig = DEFAULT_VOICE
     avatar: AvatarConfig = DEFAULT_AVATAR
+    look: LookConfig = DEFAULT_LOOK
 
 
 def _get(data: dict[str, Any], dotted: str) -> Any:
@@ -119,6 +130,16 @@ def load_config(path: Path) -> Config:
         unity=UnityConfig(log_path=(data.get("unity") or {}).get("log_path")),
         voice=_load_voice(data.get("voice") or {}),
         avatar=_load_avatar(data.get("avatar") or {}),
+        look=_load_look(data.get("look") or {}),
+    )
+
+
+def _load_look(v: dict[str, Any]) -> LookConfig:
+    d = DEFAULT_LOOK
+    return LookConfig(
+        enabled=bool(v.get("enabled", d.enabled)),
+        interval_sec=int(v.get("interval_sec", d.interval_sec)),
+        quiet_after_sec=int(v.get("quiet_after_sec", d.quiet_after_sec)),
     )
 
 
