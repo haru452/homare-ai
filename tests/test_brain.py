@@ -185,3 +185,15 @@ def test_settle_interrupted_adds_when_reply_not_recorded():
     brain = make_brain([])
     brain.settle_interrupted("やあ", "一文目。")
     assert brain.history == [{"role": "user", "content": "やあ"}, {"role": "assistant", "content": "一文目。"}]
+
+
+def test_images_sent_but_not_kept_in_history():
+    import base64
+
+    requests = []
+    brain = make_brain([["見えたよ。"], ["うん。"]], requests)
+    list(brain.stream_reply("見て", context="画面を見て答えて", images=[b"PNG"]))
+    assert requests[0]["messages"][-1]["images"] == [base64.b64encode(b"PNG").decode()]
+    assert "images" not in brain.history[0]
+    list(brain.stream_reply("次"))
+    assert all("images" not in m for m in requests[1]["messages"])

@@ -1,5 +1,6 @@
 """Ollama とやりとりして、キャラの返事を1文ずつ取り出す。"""
 
+import base64
 import json
 from collections.abc import Iterator
 
@@ -40,10 +41,14 @@ class Brain:
         self.system_prompt = system_prompt
         self.history: list[dict] = []
 
-    def stream_reply(self, user_text: str, context: str | None = None) -> Iterator[str]:
-        """context があればLLMにはそれを送り、履歴には user_text だけを残す。"""
+    def stream_reply(
+        self, user_text: str, context: str | None = None, images: list[bytes] | None = None
+    ) -> Iterator[str]:
+        """context・images があればLLMにはそれを送り、履歴には user_text だけを残す。"""
         user_msg = {"role": "user", "content": user_text}
-        sent_msg = {"role": "user", "content": context or user_text}
+        sent_msg: dict = {"role": "user", "content": context or user_text}
+        if images:
+            sent_msg["images"] = [base64.b64encode(img).decode("ascii") for img in images]
         body = {
             "model": self.cfg.model,
             "messages": [{"role": "system", "content": self.system_prompt}, *self.history, sent_msg],
