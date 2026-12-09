@@ -32,3 +32,15 @@ def test_load_config_missing_key_raises_value_error(tmp_path):
     path.write_text(text, encoding="utf-8")
     with pytest.raises(ValueError, match="character.speaker_id"):
         load_config(path)
+
+
+def test_load_config_missing_file_raises_value_error(tmp_path):
+    with pytest.raises(ValueError, match="見つかりません"):
+        load_config(tmp_path / "nope.yaml")
+
+
+def test_load_config_broken_yaml_raises_value_error(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text("character: [unclosed", encoding="utf-8")
+    with pytest.raises(ValueError, match="読めません"):
+        load_config(path)

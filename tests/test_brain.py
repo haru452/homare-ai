@@ -96,3 +96,12 @@ def test_system_prompt_includes_persona_and_rules():
     assert CHARACTER.persona.strip() in p
     assert "1〜3文" in p
     assert "つむぎ" in p
+
+
+def test_malformed_line_raises_llm_error():
+    def handler(request):
+        return httpx.Response(200, text="{broken\n")
+
+    brain = Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
+    with pytest.raises(LlmError):
+        list(brain.stream_reply("やあ"))

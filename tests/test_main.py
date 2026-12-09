@@ -43,3 +43,26 @@ def test_check_services_reports_both_down():
 
 def test_check_services_ok():
     assert check_services(ollama_with(["gemma3:12b"]), CFG, vv_up()) == []
+
+
+from vtuber.main import prepare
+
+
+def test_prepare_reports_unknown_speaker():
+    def vv_handler(request):
+        return httpx.Response(422, json={"detail": "unknown speaker"})
+
+    problems = prepare(ollama_with(["gemma3:12b"]), CFG, Voicevox(client(vv_handler), CFG.tts))
+    assert problems == ["話者ID 14 を準備できませんでした。config.yaml の speaker_id を確認してください。"]
+
+
+def test_prepare_reports_model_load_failure():
+    def llm_handler(request):
+        raise httpx.ReadTimeout("slow")
+
+    problems = prepare(client(llm_handler), CFG, vv_up())
+    assert problems == ["Ollamaでモデル gemma3:12b を読み込めませんでした。Ollamaを再起動して、もう一度試してください。"]
+
+
+def test_prepare_ok():
+    assert prepare(ollama_with(["gemma3:12b"]), CFG, vv_up()) == []

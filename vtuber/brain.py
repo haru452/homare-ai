@@ -49,7 +49,10 @@ class Brain:
                 for line in resp.iter_lines():
                     if not line.strip():
                         continue
-                    data = json.loads(line)
+                    try:
+                        data = json.loads(line)
+                    except ValueError as e:
+                        raise LlmError(f"Ollama の返事を読めませんでした: {line[:80]}") from e
                     if "error" in data:
                         raise LlmError(f"Ollama のエラー: {data['error']}")
                     chunk = data.get("message", {}).get("content", "")

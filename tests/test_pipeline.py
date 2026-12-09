@@ -87,3 +87,16 @@ def test_run_turn_calls_on_speak_before_each_play():
         on_speak=lambda s: events.append(("speak", s)),
     )
     assert events == [("speak", "一。"), ("play", "一。"), ("speak", "二。"), ("play", "二。")]
+
+
+def test_run_turn_skips_sentence_when_playback_fails():
+    played = []
+
+    def play(wav):
+        if wav == "一。".encode():
+            raise OSError("headphones unplugged")
+        played.append(wav)
+
+    stats = run_turn("やあ", reply=lambda t: iter(["一。", "二。"]), synthesize=encode, play=play)
+    assert played == ["二。".encode()]
+    assert stats.skipped == ["一。"]

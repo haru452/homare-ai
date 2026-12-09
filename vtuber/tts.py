@@ -32,7 +32,7 @@ class Voicevox:
             )
             s.raise_for_status()
             return s.content
-        except httpx.HTTPError as e:
+        except (httpx.HTTPError, ValueError) as e:
             raise TtsError(f"VOICEVOX で音声を作れませんでした: {e}") from e
 
     def initialize_speaker(self, speaker_id: int) -> None:

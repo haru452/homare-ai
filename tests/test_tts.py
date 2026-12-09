@@ -64,3 +64,9 @@ def test_initialize_speaker_posts_speaker_id():
     assert calls[0].url.path == "/initialize_speaker"
     assert calls[0].url.params["speaker"] == "14"
     assert calls[0].url.params["skip_reinit"] == "true"
+
+
+def test_synthesize_raises_tts_error_on_non_json_query():
+    vv = make_vv(lambda r: httpx.Response(200, text="not json"))
+    with pytest.raises(TtsError):
+        vv.synthesize("あ", 14)

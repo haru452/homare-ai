@@ -62,7 +62,11 @@ def run_turn(
         stats.spoken.append(text)
         if on_speak is not None:
             on_speak(text)
-        play(wav)
+        try:
+            play(wav)
+        except Exception:  # 再生できなかった文は飛ばして続ける（ヘッドホンが抜けた等）
+            stats.spoken.pop()
+            stats.skipped.append(text)
     worker.join()
     stats.total_sec = clock() - start
     return stats

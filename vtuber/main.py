@@ -15,6 +15,8 @@ from vtuber.pipeline import run_turn
 from vtuber.player import Player
 from vtuber.tts import TtsError, Voicevox
 
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.yaml"
+
 
 def check_services(llm_client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
     problems: list[str] = []
@@ -44,12 +46,34 @@ def warm_up(client: httpx.Client, cfg: Config) -> None:
     )
 
 
+def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
+    """モデルと話者を先に読み込む。失敗したら案内メッセージを返す。"""
+    problems: list[str] = []
+    try:
+        warm_up(client, cfg)
+    except httpx.HTTPError:
+        problems.append(
+            f"Ollamaでモデル {cfg.llm.model} を読み込めませんでした。Ollamaを再起動して、もう一度試してください。"
+        )
+    try:
+        vv.initialize_speaker(cfg.character.speaker_id)
+    except TtsError:
+        problems.append(
+            f"話者ID {cfg.character.speaker_id} を準備できませんでした。config.yaml の speaker_id を確認してください。"
+        )
+    return problems
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, default=Path("config.yaml"))
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     args = parser.parse_args()
 
-    cfg = load_config(args.config)
+    try:
+        cfg = load_config(args.config)
+    except ValueError as e:
+        print(e)
+        sys.exit(1)
     name = cfg.character.name
     client = httpx.Client()
     vv = Voicevox(client, cfg.tts)
@@ -61,8 +85,11 @@ def main() -> None:
         sys.exit(1)
 
     print(f"{name}: 準備中...")
-    warm_up(client, cfg)
-    vv.initialize_speaker(cfg.character.speaker_id)
+    problems = prepare(client, cfg, vv)
+    if problems:
+        for p in problems:
+            print(p)
+        sys.exit(1)
     brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
     player = Player(cfg.audio.output_device)
 
@@ -97,7 +124,7 @@ def main() -> None:
     print(f"{name}: またね！")
     try:
         player.play(synthesize("またね！"))
-    except TtsError:
+    except Exception:  # 最後のあいさつが鳴らなくても終了はする
         pass
 
 

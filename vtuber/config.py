@@ -52,8 +52,13 @@ def _get(data: dict[str, Any], dotted: str) -> Any:
 
 
 def load_config(path: Path) -> Config:
-    with open(path, encoding="utf-8") as f:
-        data = yaml.safe_load(f) or {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+    except FileNotFoundError as e:
+        raise ValueError(f"設定ファイル {path} が見つかりません") from e
+    except yaml.YAMLError as e:
+        raise ValueError(f"設定ファイル {path} が読めません（書き方の誤り）: {e}") from e
     return Config(
         character=CharacterConfig(
             name=str(_get(data, "character.name")),
