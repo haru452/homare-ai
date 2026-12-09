@@ -39,6 +39,11 @@ class TurnControl:
         with self._lock:
             self._current = None
 
+    @property
+    def active(self) -> bool:
+        with self._lock:
+            return self._current is not None
+
     def interrupt(self) -> bool:
         with self._lock:
             if self._current is None:

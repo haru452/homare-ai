@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 import numpy as np
 
-from vtuber.assistant import Assistant
+from vtuber.assistant import SPONTANEOUS_TEXT, Assistant
 from vtuber.avatar_link import start_avatar
 from vtuber.brain import Brain, LlmError, build_system_prompt
 from vtuber.config import Config, VoiceConfig, load_config
@@ -23,7 +23,7 @@ from vtuber.hotkey import start_mute_hotkey
 from vtuber.listener import Listener, mic_frames
 from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
-from vtuber.screen import capture_screen_png
+from vtuber.screen import capture_screen_png, screen_fingerprint
 from vtuber.search import SerperSearch, load_api_key
 from vtuber.timer import Timers
 from vtuber.segmenter import Segmenter
@@ -31,6 +31,7 @@ from vtuber.stt import Transcriber, load_transcriber
 from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
 from vtuber.vad import SileroVad
+from vtuber.watcher import ScreenWatcher
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
@@ -162,14 +163,26 @@ def main() -> None:
     if searcher is None:
         print("（検索APIキー未設定: 調べものはできません）")
     log_path = Path(cfg.unity.log_path) if cfg.unity.log_path else default_log_path()
+    avatar_visible = [True]
+
+    def set_visible(visible: bool) -> None:
+        avatar_visible[0] = visible
+        if avatar is not None:
+            avatar.set_visible(visible)
+
+    def set_watch(on: bool) -> None:
+        watcher.enabled = on
+
     assistant = Assistant(
         brain,
         searcher,
         log_path,
         lambda line: print(f"  {line}", flush=True),
         capture=capture_screen_png,
-        on_visibility=avatar.set_visible if avatar is not None else (lambda v: None),
+        on_visibility=set_visible,
         timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
+        on_watch=set_watch,
+        fingerprint=screen_fingerprint,
     )
     neutral_timer: threading.Timer | None = None
 
@@ -190,7 +203,25 @@ def main() -> None:
     inbox: queue.Queue = queue.Queue()
     turns = TurnControl()
 
+    def is_idle() -> bool:
+        """ほまれが自分から画面を見に行ってよいか（会話中・話しかけ途中・ミュート中・隠れている間はだめ）。"""
+        if not inbox.empty() or turns.active or not avatar_visible[0]:
+            return False
+        return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
+
+    watcher = ScreenWatcher(
+        cfg.look.interval_sec, cfg.look.quiet_after_sec, is_idle=is_idle, on_due=lambda: inbox.put(("look", None))
+    )
+    watcher.enabled = cfg.look.enabled
+
+    def is_idle_for_look() -> bool:
+        # 列に入れたあとで話しかけられていないか、取り出した時点でもう一度確かめる
+        if not (watcher.enabled and inbox.empty() and watcher.quiet_elapsed() and avatar_visible[0]):
+            return False
+        return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
+
     def on_speech_start() -> None:
+        watcher.touch()
         if turns.interrupt():  # 話している（話そうとしている）ターンがあれば止める
             player.stop()
 
@@ -200,6 +231,7 @@ def main() -> None:
             inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
 
     def on_text(text: str) -> None:
+        watcher.touch()
         print(f"\nあなた: {text}", flush=True)
         inbox.put(("text", text))
 
@@ -230,12 +262,14 @@ def main() -> None:
                 if text == "exit":
                     break
                 if text:
+                    watcher.touch()
                     inbox.put(("text", text))
         except (EOFError, KeyboardInterrupt):
             pass
         inbox.put(("exit", None))
 
     threading.Thread(target=read_keyboard, daemon=True).start()
+    watcher.start()
 
     howto = "話しかけるか文字を入力してね。" if listener else "文字を入力してね。"
     mute = f"{cfg.voice.mute_hotkey} でミュート、" if listener else ""
@@ -259,11 +293,16 @@ def main() -> None:
                 continue
             if neutral_timer is not None:
                 neutral_timer.cancel()
+            reply = assistant.respond
+            if kind == "look":  # ひまなときに自分から画面を見る
+                if not is_idle_for_look():
+                    continue
+                text, reply = SPONTANEOUS_TEXT, (lambda _t: assistant.look_spontaneously())
             cancel = turns.begin()
             try:
                 stats = run_turn(
                     text,
-                    assistant.respond,
+                    reply,
                     synthesize,
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
@@ -277,11 +316,19 @@ def main() -> None:
                 continue
             finally:
                 turns.end()
+                watcher.touch()  # 返事のあとしばらくは自分から話しかけない
                 schedule_neutral()
+            if stats.cancelled and kind == "look":
+                if stats.spoken:  # 途中まで話した分だけ覚える
+                    brain.remember_aside(SPONTANEOUS_TEXT, "".join(stats.spoken))
+                print("[さえぎられました]")
+                continue
             if stats.cancelled:
                 brain.settle_interrupted(text, "".join(stats.spoken))
                 print("[さえぎられました]")
                 continue
+            if not stats.spoken and kind == "look":
+                continue  # 言うことが無かった
             if stats.skipped:
                 print(f"[読み上げ失敗: {len(stats.skipped)}文]")
             first = "-" if stats.first_audio_sec is None else f"{stats.first_audio_sec:.1f}秒"

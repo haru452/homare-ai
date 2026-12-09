@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 import httpx
 
 from vtuber.assistant import Assistant
@@ -228,3 +230,87 @@ def test_followup_ignores_unrelated_chat(tmp_path):
     list(env.assistant.respond("タイマーつけて"))
     assert list(env.assistant.respond("ビルドに5分くらいかかるんだけど")) == ["やっほー。"]
     assert created == []
+
+
+SPONTANEOUS = "（ほまれが自分から画面を見て話しかけた）"
+
+
+def make_spontaneous_env(tmp_path, answer):
+    env = Env(tmp_path)
+    env.assistant.capture = lambda: b"PNG"
+
+    def llm(request):
+        body = json.loads(request.content)
+        env.llm_requests.append(body)
+        return httpx.Response(200, text=json.dumps({"message": {"content": answer}, "done": True}) + "\n")
+
+    env.assistant.brain.client = httpx.Client(transport=httpx.MockTransport(llm))
+    return env
+
+
+def test_spontaneous_speaks_and_remembers(tmp_path):
+    env = make_spontaneous_env(tmp_path, "[fun]お、Unity開いてるね。")
+    assert list(env.assistant.look_spontaneously()) == ["お、Unity開いてるね。"]
+    assert env.llm_requests[-1]["messages"][-1]["images"]
+    assert env.assistant.brain.history[0]["content"] == SPONTANEOUS
+
+
+def test_spontaneous_pass_is_silent(tmp_path):
+    env = make_spontaneous_env(tmp_path, "[neutral]PASS")
+    assert list(env.assistant.look_spontaneously()) == []
+    assert env.assistant.brain.history == []
+
+
+def test_spontaneous_mentions_last_comment(tmp_path):
+    env = make_spontaneous_env(tmp_path, "お、Unity開いてるね。")
+    list(env.assistant.look_spontaneously())
+    list(env.assistant.look_spontaneously())
+    assert "お、Unity開いてるね。" in env.llm_requests[-1]["messages"][-1]["content"]
+
+
+def test_look_toggle_calls_on_watch(tmp_path):
+    env = Env(tmp_path)
+    watch = []
+    env.assistant.on_watch = watch.append
+    assert list(env.assistant.respond("画面見るのやめて")) == ["わかった、画面はもう見ないね。"]
+    assert list(env.assistant.respond("また画面見てて")) == ["はーい、ときどき見てるね。"]
+    assert watch == [False, True]
+
+
+def test_spontaneous_skips_unchanged_screen(tmp_path):
+    import numpy as np
+
+    env = make_spontaneous_env(tmp_path, "お、Unity開いてるね。")
+    env.assistant.fingerprint = lambda: np.zeros((18, 32), np.uint8)
+    list(env.assistant.look_spontaneously())
+    calls = len(env.llm_requests)
+    assert list(env.assistant.look_spontaneously()) == []
+    assert len(env.llm_requests) == calls  # 同じ画面ならモデルに見せない
+
+
+@pytest.mark.parametrize("answer", ["パス", "pass。", "ＰＡＳＳ", "[neutral]", ""])
+def test_spontaneous_pass_variants_and_empty_are_silent(tmp_path, answer):
+    env = make_spontaneous_env(tmp_path, answer)
+    assert list(env.assistant.look_spontaneously()) == []
+    assert env.assistant.brain.history == []
+
+
+def test_password_is_not_pass(tmp_path):
+    env = make_spontaneous_env(tmp_path, "PASSWORD欄が空だよ。")
+    assert list(env.assistant.look_spontaneously()) == ["PASSWORD欄が空だよ。"]
+
+
+def test_fingerprint_is_kept_only_after_success(tmp_path):
+    import numpy as np
+
+    env = make_spontaneous_env(tmp_path, "お、Unity開いてるね。")
+    env.assistant.fingerprint = lambda: np.zeros((18, 32), np.uint8)
+    good_capture = env.assistant.capture
+
+    def boom():
+        raise OSError("locked")
+
+    env.assistant.capture = boom
+    assert list(env.assistant.look_spontaneously()) == []
+    env.assistant.capture = good_capture
+    assert list(env.assistant.look_spontaneously()) == ["お、Unity開いてるね。"]  # 失敗した画面はまだ見ていない扱い

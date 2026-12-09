@@ -34,6 +34,9 @@ def timer_action(text: str) -> str | None:
     if parse_duration(text) and ("タイマー" in text or TIMER_ASK_RE.search(text)):
         return "set"
     return None
+# ときどき画面を見る機能のオン／オフ（「画面見て」より先に見る）
+LOOK_OFF_RE = re.compile(r"画面(を)?(見る|みる)の(を)?(やめて|止めて|ストップ)|画面(を)?(見|み)ないで")
+LOOK_ON_RE = re.compile(r"(また|ずっと|ときどき|時々)画面(を)?(見|み)てて")
 # 画面を見てほしいときの言い方。ただの言葉の一部（「見てた」「画面遷移」「本物に見える」）では反応しない
 SCREEN_PATTERNS = (
     re.compile(r"画面(を|の|に|って)?(見|み|どう|何|なに|映)"),  # 「画面見て」「画面どう？」
@@ -50,6 +53,8 @@ class Intent(Enum):
     HIDE = "hide"
     SHOW = "show"
     TIMER = "timer"
+    LOOK_OFF = "look_off"
+    LOOK_ON = "look_on"
 
 
 def detect_intent(text: str) -> Intent:
@@ -62,6 +67,10 @@ def detect_intent(text: str) -> Intent:
         return Intent.SHOW
     if timer_action(text):
         return Intent.TIMER
+    if LOOK_OFF_RE.search(text):
+        return Intent.LOOK_OFF
+    if LOOK_ON_RE.search(text):
+        return Intent.LOOK_ON
     lowered = text.lower()
     if any(w in lowered for w in ERROR_WORDS):
         return Intent.ERROR
@@ -102,3 +111,14 @@ def build_screen_context(user_text: str) -> str:
         f"{user_text}\n\n"
         "添付の画像はユーザーの今の画面。画面の様子をふまえて1〜3文で答えて。画面に無いことは言わない。"
     )
+
+
+def build_spontaneous_context(last_comment: str | None) -> str:
+    text = (
+        "添付の画像はユーザーの今の画面。あなたは隣で一緒に見ている。"
+        "面白いこと・困っていそうなこと・応援したいことがあれば、1〜2文で自分から話しかけて。"
+        "特に言うことが無ければ、PASS とだけ返す。"
+    )
+    if last_comment:
+        text += f"前回あなたは「{last_comment}」と言ったので、同じことは言わない。"
+    return text

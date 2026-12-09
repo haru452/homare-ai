@@ -4,6 +4,7 @@ respond() は run_turn の reply としてそのまま使える。先に「ち�
 yield するので、ログ読み取りや検索をしているあいだにその声が流れる。
 """
 
+import unicodedata
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -13,14 +14,24 @@ from vtuber.router import (
     build_error_context,
     build_screen_context,
     build_search_context,
+    build_spontaneous_context,
     detect_intent,
     timer_action,
 )
+from vtuber.screen import screen_changed
 from vtuber.search import SearchError, SearchResult, SerperSearch
 from vtuber.timer import MAX_SECONDS, Timers, format_duration, is_duration_answer, parse_duration
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
 
 SHOWN_URLS = 3
+
+
+def _is_pass(sentence: str) -> bool:
+    """モデルの「言うことなし」。「PASSWORD欄が…」のような普通の文は含めない。"""
+    text = unicodedata.normalize("NFKC", sentence)
+    text = "".join(ch for ch in text if unicodedata.category(ch)[0] in "LN").upper()
+    return text in ("PASS", "パス")
+SPONTANEOUS_TEXT = "（ほまれが自分から画面を見て話しかけた）"  # 履歴に残す「きっかけ」
 
 
 class Assistant:
@@ -33,6 +44,8 @@ class Assistant:
         capture: Callable[[], bytes] | None = None,
         on_visibility: Callable[[bool], None] = lambda visible: None,
         timers: Timers | None = None,
+        on_watch: Callable[[bool], None] = lambda on: None,
+        fingerprint: Callable[[], object] | None = None,
     ):
         self.brain = brain
         self.searcher = searcher
@@ -41,6 +54,10 @@ class Assistant:
         self.capture = capture
         self.on_visibility = on_visibility
         self.timers = timers
+        self.on_watch = on_watch
+        self.last_spontaneous: str | None = None
+        self.fingerprint = fingerprint  # 画面の「指紋」。前回見たときと同じなら見に行かない
+        self._last_fingerprint = None
         self.awaiting_timer = False  # 「何分にする？」と聞き返したあと
         self.last_error: UnityError | None = None
 
@@ -53,6 +70,12 @@ class Assistant:
         intent = detect_intent(user_text)
         if intent is Intent.TIMER:
             yield self._timer(user_text)
+        elif intent is Intent.LOOK_OFF:
+            self.on_watch(False)
+            yield "わかった、画面はもう見ないね。"
+        elif intent is Intent.LOOK_ON:
+            self.on_watch(True)
+            yield "はーい、ときどき見てるね。"
         elif intent is Intent.HIDE:
             self.on_visibility(False)
             yield "はーい、隠れるね。"
@@ -122,6 +145,37 @@ class Assistant:
         if sec > MAX_SECONDS:
             return "タイマーは24時間までにしてね。"
         return f"{self.timers.add(sec)}のタイマーをセットしたよ。"
+
+    def look_spontaneously(self) -> Iterator[str]:
+        """自分から画面を見て、言うことがあれば話す。無ければ何も言わない。
+
+        話した内容は brain.remember_aside で最新の1つだけ覚える（本当の会話を押し出さない）。
+        画面の「指紋」は最後まで見終えたときだけ更新する（失敗やさえぎりのときは、次にまた見る）。
+        """
+        if self.capture is None:
+            return
+        try:
+            current = self.fingerprint() if self.fingerprint is not None else None
+            if current is not None and not screen_changed(self._last_fingerprint, current):
+                return  # 画面がほとんど変わっていない。モデルに見せずに黙る
+            png = self.capture()
+        except Exception:
+            return
+        context = build_spontaneous_context(self.last_spontaneous)
+        reply = self.brain.stream_reply(SPONTANEOUS_TEXT, context, images=[png], remember=False)
+        said = ""
+        for sentence in reply:
+            if _is_pass(sentence):
+                if not said:
+                    reply.close()  # 言うことなし。続きは読まない
+                    break
+                continue
+            said += sentence
+            yield sentence
+        self._last_fingerprint = current
+        if said:
+            self.last_spontaneous = said
+            self.brain.remember_aside(SPONTANEOUS_TEXT, said)
 
     def _look(self, user_text: str) -> Iterator[str]:
         if self.capture is None:
