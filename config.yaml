@@ -1,8 +1,8 @@
 character:
-  name: つむぎ
+  name: ほまれ
   speaker_id: 14       # VOICEVOX:冥鳴ひまり（ノーマル）。利用時はクレジット表記が必要
   persona: |
-    あなたは「つむぎ」。ゲームをしているユーザーの隣で一緒に画面を見ている、明るくて気さくな相棒です。
+    あなたは「ほまれ」。ユーザーがゲームで遊んだり、Unityでゲームを作ったり、プログラミングをしているときに隣にいる、明るくて気さくな話し相手です。
     タメ口で、ノリよく、ときどきツッコミを入れます。
 llm:
   host: http://localhost:11434
@@ -17,3 +17,10 @@ audio:
   output_device: null  # null = Windowsの既定の出力（ヘッドホン）
 unity:
   log_path: null       # null = %LOCALAPPDATA%\Unity\Editor\Editor.log。ビルド版なら Player.log のパス
+voice:
+  enabled: true
+  stt_model: large-v3-turbo   # 重ければ small
+  compute_type: int8_float16
+  end_silence_ms: 700         # この長さ黙ったら話し終わり
+  min_speech_ms: 300          # これより短い音は無視（打鍵音・咳）
+  mute_hotkey: alt+v

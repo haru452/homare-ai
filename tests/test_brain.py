@@ -158,3 +158,30 @@ def test_make_search_query_raises_llm_error_on_odd_reply():
     brain = Brain(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))), make_cfg(), "SYSTEM")
     with pytest.raises(LlmError):
         brain.make_search_query("Unity調べて")
+
+
+def test_remember_adds_and_trims_history():
+    brain = make_brain([], max_history_turns=1)
+    brain.remember("q1", "a1")
+    brain.remember("q", "a")
+    assert brain.history == [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]
+
+
+def test_system_prompt_forbids_guessing_facts_and_fake_searching():
+    p = build_system_prompt(CHARACTER)
+    assert "推測で答えない" in p
+    assert "「調べて」" in p
+    assert "調べ直す" in p
+
+
+def test_settle_interrupted_replaces_unheard_full_reply():
+    brain = make_brain([["一文目。二文目。三文目。"]])
+    list(brain.stream_reply("やあ"))
+    brain.settle_interrupted("やあ", "一文目。")
+    assert brain.history == [{"role": "user", "content": "やあ"}, {"role": "assistant", "content": "一文目。"}]
+
+
+def test_settle_interrupted_adds_when_reply_not_recorded():
+    brain = make_brain([])
+    brain.settle_interrupted("やあ", "一文目。")
+    assert brain.history == [{"role": "user", "content": "やあ"}, {"role": "assistant", "content": "一文目。"}]

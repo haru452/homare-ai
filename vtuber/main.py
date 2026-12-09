@@ -4,20 +4,30 @@
 """
 
 import argparse
+import itertools
 import os
+import queue
+import threading
 import sys
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import httpx
+import numpy as np
 
 from vtuber.assistant import Assistant
 from vtuber.brain import Brain, LlmError, build_system_prompt
-from vtuber.config import Config, load_config
-from vtuber.pipeline import run_turn
+from vtuber.config import Config, VoiceConfig, load_config
+from vtuber.hotkey import start_mute_hotkey
+from vtuber.listener import Listener, mic_frames
+from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
 from vtuber.search import SerperSearch, load_api_key
+from vtuber.segmenter import Segmenter
+from vtuber.stt import Transcriber, load_transcriber
 from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
+from vtuber.vad import SileroVad
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "config.yaml"
 
@@ -68,6 +78,39 @@ def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
     return problems
 
 
+def build_listener(
+    cfg: VoiceConfig,
+    on_speech_start: Callable[[], None],
+    on_text: Callable[[str], None],
+    make_frames: Callable[[], Iterator[np.ndarray]] = mic_frames,
+    on_error: Callable[[Exception], None] = lambda e: None,
+    load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
+) -> tuple[Listener | None, str | None]:
+    """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。"""
+    if not cfg.enabled:
+        return None, None
+    try:
+        frames = make_frames()
+        first = next(frames)  # ここでマイクが開く
+    except Exception as e:
+        return None, f"マイクを開けませんでした: {e}"
+    try:
+        transcriber = load(cfg)
+        transcriber.warm_up()
+    except Exception as e:
+        return None, f"音声認識を準備できませんでした: {e}"
+    listener = Listener(
+        frames=itertools.chain([first], frames),
+        vad_prob=SileroVad().prob,
+        segmenter=Segmenter(min_speech_ms=cfg.min_speech_ms, end_silence_ms=cfg.end_silence_ms),
+        transcribe=transcriber.transcribe,
+        on_speech_start=on_speech_start,
+        on_text=on_text,
+        on_error=on_error,
+    )
+    return listener, None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
@@ -106,21 +149,80 @@ def main() -> None:
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
 
-    print(f"{name}: 準備できたよ！（終わるときは exit）")
+    inbox: queue.Queue = queue.Queue()
+    turns = TurnControl()
+
+    def on_speech_start() -> None:
+        if turns.interrupt():  # 話している（話そうとしている）ターンがあれば止める
+            player.stop()
+
+    def on_listener_error(e: Exception) -> None:
+        print(f"[音声入力のエラー] {type(e).__name__}: {e}", flush=True)
+        if listener is not None and not listener.alive:
+            inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
+
+    def on_text(text: str) -> None:
+        print(f"\nあなた: {text}", flush=True)
+        inbox.put(("text", text))
+
+    if cfg.voice.enabled:
+        print("音声認識を準備中…（初回は1〜2分かかります）")
+    listener, reason = build_listener(cfg.voice, on_speech_start, on_text, on_error=on_listener_error)
+    if reason:
+        print(f"{reason}（キーボードだけで続けます）")
+    if listener is not None:
+        threading.Thread(target=listener.run, daemon=True).start()
+
+        def toggle_mute() -> None:
+            if not listener.alive:
+                inbox.put(("say", "マイクが止まってるから、ミュートは切り替えられないよ。"))
+                return
+            listener.muted = not listener.muted
+            inbox.put(("say", "ミュートするね。" if listener.muted else "聞いてるよ。"))
+
+        try:
+            start_mute_hotkey(cfg.voice.mute_hotkey, toggle_mute)
+        except Exception as e:
+            print(f"ミュートキーを登録できませんでした: {e}")
+
+    def read_keyboard() -> None:
+        try:
+            while True:
+                text = input().strip()
+                if text == "exit":
+                    break
+                if text:
+                    inbox.put(("text", text))
+        except (EOFError, KeyboardInterrupt):
+            pass
+        inbox.put(("exit", None))
+
+    threading.Thread(target=read_keyboard, daemon=True).start()
+
+    howto = "話しかけるか文字を入力してね。" if listener else "文字を入力してね。"
+    mute = f"{cfg.voice.mute_hotkey} でミュート、" if listener else ""
+    print(f"{name}: 準備できたよ！（{howto}{mute}終わるときは exit）")
     try:
         while True:
-            user_text = input("> ").strip()
-            if not user_text:
-                continue
-            if user_text == "exit":
+            kind, text = inbox.get()
+            if kind == "exit":
                 break
+            if kind == "say":
+                print(f"{name}: {text}")
+                try:
+                    player.play(synthesize(text))
+                except Exception as e:
+                    print(f"[エラー] {e}")
+                continue
+            cancel = turns.begin()
             try:
                 stats = run_turn(
-                    user_text,
+                    text,
                     assistant.respond,
                     synthesize,
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
+                    cancel=cancel,
                 )
             except LlmError as e:
                 print(f"[エラー] {e}")
@@ -128,11 +230,17 @@ def main() -> None:
             except Exception as e:  # 想定外の失敗でも会話は続ける
                 print(f"[予期しないエラー] {type(e).__name__}: {e}")
                 continue
+            finally:
+                turns.end()
+            if stats.cancelled:
+                brain.settle_interrupted(text, "".join(stats.spoken))
+                print("[さえぎられました]")
+                continue
             if stats.skipped:
                 print(f"[読み上げ失敗: {len(stats.skipped)}文]")
             first = "-" if stats.first_audio_sec is None else f"{stats.first_audio_sec:.1f}秒"
             print(f"[最初の声まで {first} / 全体 {stats.total_sec:.1f}秒]")
-    except (KeyboardInterrupt, EOFError):
+    except KeyboardInterrupt:
         print()
     print(f"{name}: またね！")
     try:

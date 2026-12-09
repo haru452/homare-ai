@@ -12,9 +12,9 @@ def test_load_config_reads_all_sections(tmp_path):
     path = tmp_path / "config.yaml"
     shutil.copy(ROOT_CONFIG, path)
     cfg = load_config(path)
-    assert cfg.character.name == "つむぎ"
+    assert cfg.character.name == "ほまれ"
     assert cfg.character.speaker_id == 14
-    assert "相棒" in cfg.character.persona
+    assert "話し相手" in cfg.character.persona
     assert cfg.llm.host == "http://localhost:11434"
     assert cfg.llm.model == "gemma3:12b"
     assert cfg.llm.max_history_turns == 10
@@ -59,3 +59,24 @@ def test_load_config_without_unity_section(tmp_path):
     path = tmp_path / "config.yaml"
     path.write_text(text, encoding="utf-8")
     assert load_config(path).unity.log_path is None
+
+
+def test_load_config_reads_voice_section(tmp_path):
+    path = tmp_path / "config.yaml"
+    shutil.copy(ROOT_CONFIG, path)
+    v = load_config(path).voice
+    assert v.enabled is True
+    assert v.stt_model == "large-v3-turbo"
+    assert v.compute_type == "int8_float16"
+    assert v.end_silence_ms == 700
+    assert v.min_speech_ms == 300
+    assert v.mute_hotkey == "alt+v"
+
+
+def test_load_config_without_voice_section_uses_defaults(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").split("voice:")[0]
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    v = load_config(path).voice
+    assert v.enabled is False
+    assert v.mute_hotkey == "alt+v"

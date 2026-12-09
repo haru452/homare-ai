@@ -66,3 +66,57 @@ def test_prepare_reports_model_load_failure():
 
 def test_prepare_ok():
     assert prepare(ollama_with(["gemma3:12b"]), CFG, vv_up()) == []
+
+
+from vtuber.config import VoiceConfig
+from vtuber.main import build_listener
+
+VOICE_ON = VoiceConfig(True, "large-v3-turbo", "int8_float16", 700, 300, "alt+v")
+
+
+class FakeTranscriber:
+    def transcribe(self, audio):
+        return "やあ"
+
+    def warm_up(self):
+        pass
+
+
+def noop(*a):
+    pass
+
+
+def ok_frames():
+    import numpy as np
+
+    while True:
+        yield np.zeros(512, np.float32)
+
+
+def test_build_listener_disabled_returns_none():
+    off = VoiceConfig(False, "large-v3-turbo", "int8_float16", 700, 300, "alt+v")
+    assert build_listener(off, noop, noop) == (None, None)
+
+
+def test_build_listener_falls_back_when_mic_fails():
+    def boom():
+        raise OSError("no device")
+        yield
+
+    listener, reason = build_listener(VOICE_ON, noop, noop, make_frames=boom, load=lambda c: FakeTranscriber())
+    assert listener is None
+    assert "マイク" in reason
+
+
+def test_build_listener_falls_back_when_model_fails():
+    def bad_load(cfg):
+        raise RuntimeError("CUDA failed")
+
+    listener, reason = build_listener(VOICE_ON, noop, noop, make_frames=ok_frames, load=bad_load)
+    assert listener is None
+    assert "音声認識" in reason
+
+
+def test_build_listener_ok():
+    listener, reason = build_listener(VOICE_ON, noop, noop, make_frames=ok_frames, load=lambda c: FakeTranscriber())
+    assert listener is not None and reason is None

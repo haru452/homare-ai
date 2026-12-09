@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 .claude/conversation-log.md
 .claude/settings.local.json
+*.egg-info/
