@@ -24,3 +24,8 @@ voice:
   end_silence_ms: 700         # この長さ黙ったら話し終わり
   min_speech_ms: 300          # これより短い音は無視（打鍵音・咳）
   mute_hotkey: alt+v
+avatar:
+  enabled: true
+  vrm_path: C:/Users/haru0/Downloads/homare-nako.vrm   # 再配布禁止のモデルなので git に入れない
+  width: 360
+  height: 600
