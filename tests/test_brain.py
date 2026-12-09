@@ -1,0 +1,98 @@
+import json
+
+import httpx
+import pytest
+
+from vtuber.brain import Brain, LlmError, build_system_prompt
+from vtuber.config import CharacterConfig, LlmConfig
+
+CHARACTER = CharacterConfig(name="つむぎ", persona="明るい相棒です。\n", speaker_id=14)
+
+
+def make_cfg(max_history_turns=10):
+    return LlmConfig(
+        host="http://ollama.test",
+        model="gemma3:12b",
+        max_history_turns=max_history_turns,
+        num_predict=200,
+        keep_alive="30m",
+    )
+
+
+def ndjson(chunks):
+    lines = [json.dumps({"message": {"role": "assistant", "content": c}, "done": False}) for c in chunks]
+    lines.append(json.dumps({"message": {"role": "assistant", "content": ""}, "done": True}))
+    return "\n".join(lines) + "\n"
+
+
+def make_brain(chunks_per_call, requests=None, max_history_turns=10):
+    calls = iter(chunks_per_call)
+
+    def handler(request: httpx.Request):
+        assert request.url.path == "/api/chat"
+        if requests is not None:
+            requests.append(json.loads(request.content))
+        return httpx.Response(200, text=ndjson(next(calls)))
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return Brain(client, make_cfg(max_history_turns), "SYSTEM")
+
+
+def test_stream_yields_sentences_in_order():
+    brain = make_brain([["おっ、", "いいね！次", "いこう。"]])
+    assert list(brain.stream_reply("見て")) == ["おっ、いいね！", "次いこう。"]
+
+
+def test_stream_flushes_remainder():
+    brain = make_brain([["了解", "です"]])
+    assert list(brain.stream_reply("どう？")) == ["了解です"]
+
+
+def test_request_contains_system_history_and_options():
+    requests = []
+    brain = make_brain([["一回目。"], ["二回目。"]], requests)
+    list(brain.stream_reply("やあ"))
+    list(brain.stream_reply("元気？"))
+    body = requests[1]
+    assert body["model"] == "gemma3:12b"
+    assert body["stream"] is True
+    assert body["keep_alive"] == "30m"
+    assert body["options"]["num_predict"] == 200
+    assert [m["role"] for m in body["messages"]] == ["system", "user", "assistant", "user"]
+    assert body["messages"][0]["content"] == "SYSTEM"
+    assert body["messages"][2]["content"] == "一回目。"
+    assert body["messages"][3]["content"] == "元気？"
+
+
+def test_history_is_trimmed():
+    brain = make_brain([["a。"], ["b。"], ["c。"]], max_history_turns=2)
+    for q in ["1回目の質問", "2回目の質問", "3回目の質問"]:
+        list(brain.stream_reply(q))
+    assert len(brain.history) == 4
+    assert brain.history[0]["content"] == "2回目の質問"
+
+
+def test_http_error_raises_llm_error_and_keeps_history():
+    def handler(request):
+        return httpx.Response(404, json={"error": "model 'gemma3:12b' not found"})
+
+    brain = Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
+    with pytest.raises(LlmError, match="not found"):
+        list(brain.stream_reply("やあ"))
+    assert brain.history == []
+
+
+def test_connect_error_raises_llm_error():
+    def handler(request):
+        raise httpx.ConnectError("refused")
+
+    brain = Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
+    with pytest.raises(LlmError):
+        list(brain.stream_reply("やあ"))
+
+
+def test_system_prompt_includes_persona_and_rules():
+    p = build_system_prompt(CHARACTER)
+    assert CHARACTER.persona.strip() in p
+    assert "1〜3文" in p
+    assert "つむぎ" in p
