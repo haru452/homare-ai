@@ -273,3 +273,14 @@ def test_look_toggle_calls_on_watch(tmp_path):
     assert list(env.assistant.respond("画面見るのやめて")) == ["わかった、画面はもう見ないね。"]
     assert list(env.assistant.respond("また画面見てて")) == ["はーい、ときどき見てるね。"]
     assert watch == [False, True]
+
+
+def test_spontaneous_skips_unchanged_screen(tmp_path):
+    import numpy as np
+
+    env = make_spontaneous_env(tmp_path, "お、Unity開いてるね。")
+    env.assistant.fingerprint = lambda: np.zeros((18, 32), np.uint8)
+    list(env.assistant.look_spontaneously())
+    calls = len(env.llm_requests)
+    assert list(env.assistant.look_spontaneously()) == []
+    assert len(env.llm_requests) == calls  # 同じ画面ならモデルに見せない

@@ -23,7 +23,7 @@ from vtuber.hotkey import start_mute_hotkey
 from vtuber.listener import Listener, mic_frames
 from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
-from vtuber.screen import capture_screen_png
+from vtuber.screen import capture_screen_png, screen_fingerprint
 from vtuber.search import SerperSearch, load_api_key
 from vtuber.timer import Timers
 from vtuber.segmenter import Segmenter
@@ -182,6 +182,7 @@ def main() -> None:
         on_visibility=set_visible,
         timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
         on_watch=set_watch,
+        fingerprint=screen_fingerprint,
     )
     neutral_timer: threading.Timer | None = None
 

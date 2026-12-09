@@ -17,6 +17,7 @@ from vtuber.router import (
     detect_intent,
     timer_action,
 )
+from vtuber.screen import screen_changed
 from vtuber.search import SearchError, SearchResult, SerperSearch
 from vtuber.timer import MAX_SECONDS, Timers, format_duration, is_duration_answer, parse_duration
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
@@ -36,6 +37,7 @@ class Assistant:
         on_visibility: Callable[[bool], None] = lambda visible: None,
         timers: Timers | None = None,
         on_watch: Callable[[bool], None] = lambda on: None,
+        fingerprint: Callable[[], object] | None = None,
     ):
         self.brain = brain
         self.searcher = searcher
@@ -46,6 +48,8 @@ class Assistant:
         self.timers = timers
         self.on_watch = on_watch
         self.last_spontaneous: str | None = None
+        self.fingerprint = fingerprint  # 画面の「指紋」。前回見たときと同じなら見に行かない
+        self._last_fingerprint = None
         self.awaiting_timer = False  # 「何分にする？」と聞き返したあと
         self.last_error: UnityError | None = None
 
@@ -139,6 +143,11 @@ class Assistant:
         if self.capture is None:
             return
         try:
+            if self.fingerprint is not None:
+                current = self.fingerprint()
+                if not screen_changed(self._last_fingerprint, current):
+                    return  # 画面がほとんど変わっていない。モデルに見せずに黙る
+                self._last_fingerprint = current
             png = self.capture()
         except Exception:
             return
