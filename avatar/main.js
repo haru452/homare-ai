@@ -64,7 +64,8 @@ app.whenReady().then(() => {
   });
 
   let last = Date.now();
-  setInterval(() => {
+  const ticker = setInterval(() => {
+    if (win.isDestroyed()) return; // 終了中（ウィンドウが閉じたあと）は何もしない
     const now = Date.now();
     const dt = Math.min((now - last) / 1000, 0.1);
     last = now;
@@ -80,6 +81,7 @@ app.whenReady().then(() => {
     if (wx !== nx || wy !== ny) win.setPosition(nx, ny);
     sendPose(body.mode);
   }, TICK_MS);
+  win.on("closed", () => clearInterval(ticker)); // 閉じたら位置の更新を止める
 
   ipcMain.handle("read-vrm", () => fs.promises.readFile(vrmPath));
   // Mixamo のモーション。決まった名前だけ読む（無ければ null → 手作りの動き）
