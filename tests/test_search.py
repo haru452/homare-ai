@@ -69,3 +69,15 @@ def test_load_api_key():
     assert load_api_key({"SERPER_API_KEY": "abc"}) == "abc"
     assert load_api_key({"SERPER_API_KEY": "  "}) is None
     assert load_api_key({}) is None
+
+
+def test_search_raises_search_error_on_non_object_json():
+    with pytest.raises(SearchError):
+        make(lambda r: httpx.Response(200, json=[])).search("x", japanese=True)
+
+
+def test_search_skips_malformed_entries():
+    data = {"organic": ["junk", {"title": "T", "link": "https://a", "snippet": "S"}]}
+    assert make(lambda r: httpx.Response(200, json=data)).search("x", japanese=True) == [
+        SearchResult("T", "https://a", "S")
+    ]

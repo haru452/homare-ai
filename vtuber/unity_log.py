@@ -6,14 +6,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 COMPILE_RE = re.compile(r"error CS\d+")
-EXCEPTION_RE = re.compile(r"^\w+(\.\w+)*Exception:")
+EXCEPTION_RE = re.compile(r"^(\w+\.)*\w*Exception:")
 GENERIC_RE = re.compile(r"^(Error|Failed)\b")
+# 「コンパイルエラーがあったのでビルド失敗」のような要約行。本当のエラーはこれより前にある
+SUMMARY_RE = re.compile(r"compiler errors|compilation errors", re.IGNORECASE)
 MAX_TRACE_LINES = 5
 MAX_QUERY_LEN = 200
 
 _LOCATION_PREFIX = re.compile(r"^\S+\(\d+,\d+\):\s*")
 _AT_CLAUSE = re.compile(r"\(at [^)]*\)")
-_PATHS = re.compile(r"[A-Za-z]:\\\S+|/Users/\S+|Assets/\S+")
+# Windowsのパスは空白を含むことがあるので、引用符か行末までまとめて消す
+_PATHS = re.compile(r"""[A-Za-z]:[\\/][^'"\n]*|/(?:users|home)/[^'"\s]*|assets/\S+""", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -39,12 +42,16 @@ def read_tail(path: Path, max_bytes: int = 200_000) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
+def strip_paths(text: str) -> str:
+    """個人のフォルダ名などが外部に送られないよう、ファイルパスを取り除く。"""
+    return " ".join(_PATHS.sub("", text).split())
+
+
 def make_query(error_line: str) -> str:
     line = error_line.splitlines()[0] if error_line else ""
     line = _LOCATION_PREFIX.sub("", line)
     line = _AT_CLAUSE.sub("", line)
-    line = _PATHS.sub("", line)
-    line = " ".join(line.split())
+    line = strip_paths(line)
     suffix = " Unity"
     return line[: MAX_QUERY_LEN - len(suffix)].rstrip() + suffix
 
@@ -53,6 +60,8 @@ def find_latest_error(log_text: str) -> UnityError | None:
     lines = log_text.splitlines()
     for i in range(len(lines) - 1, -1, -1):
         line = lines[i]
+        if GENERIC_RE.match(line) and SUMMARY_RE.search(line):
+            continue
         if COMPILE_RE.search(line) or GENERIC_RE.match(line):
             return UnityError(line, make_query(line))
         if EXCEPTION_RE.match(line):

@@ -125,6 +125,9 @@ def main() -> None:
             except LlmError as e:
                 print(f"[エラー] {e}")
                 continue
+            except Exception as e:  # 想定外の失敗でも会話は続ける
+                print(f"[予期しないエラー] {type(e).__name__}: {e}")
+                continue
             if stats.skipped:
                 print(f"[読み上げ失敗: {len(stats.skipped)}文]")
             first = "-" if stats.first_audio_sec is None else f"{stats.first_audio_sec:.1f}秒"

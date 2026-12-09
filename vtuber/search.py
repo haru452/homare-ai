@@ -37,10 +37,13 @@ class SerperSearch:
         try:
             r = self.client.post(SERPER_URL, headers={"X-API-KEY": self.api_key}, json=body, timeout=10)
             r.raise_for_status()
-            items = r.json().get("organic", [])
+            data = r.json()
         except (httpx.HTTPError, ValueError) as e:
             raise SearchError(f"検索に失敗しました: {e}") from e
+        if not isinstance(data, dict) or not isinstance(data.get("organic", []), list):
+            raise SearchError("検索に失敗しました: 予期しない応答の形です")
+        items = [i for i in data.get("organic", []) if isinstance(i, dict)]
         return [
-            SearchResult(i.get("title", ""), i.get("link", ""), i.get("snippet", ""))
+            SearchResult(str(i.get("title", "")), str(i.get("link", "")), str(i.get("snippet", "")))
             for i in items[:MAX_RESULTS]
         ]

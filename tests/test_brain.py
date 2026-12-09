@@ -152,3 +152,9 @@ def test_make_search_query_raises_llm_error_on_failure():
     brain = Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
     with pytest.raises(LlmError):
         brain.make_search_query("調べて")
+
+
+def test_make_search_query_raises_llm_error_on_odd_reply():
+    brain = Brain(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))), make_cfg(), "SYSTEM")
+    with pytest.raises(LlmError):
+        brain.make_search_query("Unity調べて")

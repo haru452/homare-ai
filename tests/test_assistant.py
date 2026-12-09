@@ -12,7 +12,7 @@ CFG = LlmConfig(host="http://ollama.test", model="gemma3:12b", max_history_turns
 
 
 class Env:
-    def __init__(self, tmp_path, log_text=COMPILE + "\n", search_status=200, with_search=True):
+    def __init__(self, tmp_path, log_text=COMPILE + "\n", search_status=200, with_search=True, query_answer="検索語"):
         self.llm_requests = []
         self.search_bodies = []
         self.shown = []
@@ -24,7 +24,7 @@ class Env:
             body = json.loads(request.content)
             self.llm_requests.append(body)
             if body.get("stream") is False:
-                return httpx.Response(200, json={"message": {"content": "検索語"}, "done": True})
+                return httpx.Response(200, json={"message": {"content": query_answer}, "done": True})
             line = json.dumps({"message": {"content": "やっほー。"}, "done": True})
             return httpx.Response(200, text=line + "\n")
 
@@ -98,3 +98,22 @@ def test_search_uses_last_error_for_this(tmp_path):
 def test_search_without_key_says_so(tmp_path):
     env = Env(tmp_path, with_search=False)
     assert list(env.assistant.respond("Unity調べて")) == ["検索のAPIキーが設定されてないから、調べられないや。"]
+
+
+PATH_ERROR = "Failed to load 'C:\\Users\\taro\\proj\\x.png'"
+
+
+def test_search_does_not_send_personal_paths(tmp_path):
+    env = Env(tmp_path, log_text=PATH_ERROR + "\n", query_answer="C:\\Users\\taro\\proj\\x.png 読めない")
+    list(env.assistant.respond("このエラー何？"))
+    list(env.assistant.respond("これについて調べて"))
+    query_request = [b for b in env.llm_requests if b.get("stream") is False][-1]
+    assert "taro" not in query_request["messages"][-1]["content"]
+    assert all("taro" not in b["q"] for b in env.search_bodies)
+
+
+def test_empty_query_skips_search(tmp_path):
+    env = Env(tmp_path, query_answer="")
+    out = list(env.assistant.respond("ググって"))
+    assert out == ["調べてみるね。", "何を調べればいいか分からなかったや。もう一回言ってみて。"]
+    assert env.search_bodies == []

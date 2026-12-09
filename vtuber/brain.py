@@ -99,8 +99,11 @@ class Brain:
         try:
             r = self.client.post(f"{self.cfg.host}/api/chat", json=body, timeout=60)
             r.raise_for_status()
-            content = r.json().get("message", {}).get("content", "")
-        except (httpx.HTTPError, ValueError) as e:
+            data = r.json()
+            content = data["message"]["content"] if isinstance(data, dict) else None
+            if not isinstance(content, str):
+                raise ValueError("予期しない応答の形です")
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
             raise LlmError(f"検索語を作れませんでした: {e}") from e
         first = content.strip().splitlines()[0] if content.strip() else ""
         query = first.strip().strip("「」\"'").strip()

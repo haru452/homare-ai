@@ -1,4 +1,4 @@
-from vtuber.unity_log import UnityError, find_latest_error, make_query, read_tail
+from vtuber.unity_log import UnityError, find_latest_error, make_query, read_tail, strip_paths
 
 COMPILE = "Assets/Scripts/Player.cs(12,5): error CS0103: The name 'speed' does not exist in the current context"
 NRE = [
@@ -66,3 +66,24 @@ def test_read_tail_reads_only_end_and_replaces_bad_bytes(tmp_path):
 
 def test_unity_error_is_value_object():
     assert UnityError("a", "b") == UnityError("a", "b")
+
+
+def test_make_query_strips_paths_with_spaces_and_lowercase():
+    q1 = make_query(r"Failed to load 'C:\Users\Taro Yamada\proj\a.png'")
+    assert "Taro" not in q1 and "Yamada" not in q1
+    q2 = make_query("Failed to load c:/users/taro/proj/a.png")
+    assert "taro" not in q2
+
+
+def test_strip_paths_removes_home_paths():
+    assert "taro" not in strip_paths("see /home/taro/x and /Users/taro/y")
+
+
+def test_finds_plain_exception():
+    e = find_latest_error("Exception: boom\nThrower.Start () (at Assets/T.cs:5)\n")
+    assert e is not None and e.text.startswith("Exception: boom")
+
+
+def test_compile_error_beats_build_failure_summary():
+    log = COMPILE + "\nError building Player because scripts had compiler errors\n"
+    assert find_latest_error(log).text == COMPILE

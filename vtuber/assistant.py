@@ -10,7 +10,7 @@ from pathlib import Path
 from vtuber.brain import Brain
 from vtuber.router import Intent, build_error_context, build_search_context, detect_intent
 from vtuber.search import SearchError, SearchResult, SerperSearch
-from vtuber.unity_log import UnityError, find_latest_error, read_tail
+from vtuber.unity_log import UnityError, find_latest_error, read_tail, strip_paths
 
 SHOWN_URLS = 3
 
@@ -60,8 +60,12 @@ class Assistant:
             yield "検索のAPIキーが設定されてないから、調べられないや。"
             return
         yield "調べてみるね。"
-        extra = self.last_error.text if self.last_error else None
-        query = self.brain.make_search_query(user_text, extra)
+        # パス入りの全文ではなく、パスを除いた検索語だけをヒントに渡す
+        extra = self.last_error.query if self.last_error else None
+        query = strip_paths(self.brain.make_search_query(user_text, extra))
+        if not query:
+            yield "何を調べればいいか分からなかったや。もう一回言ってみて。"
+            return
         self.show(f"検索: {query}")
         results = self._run_search(query, japanese=True)
         yield from self.brain.stream_reply(user_text, build_search_context(user_text, query, results))
