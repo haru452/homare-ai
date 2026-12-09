@@ -20,7 +20,8 @@ light.position.set(1, 1, 1).normalize();
 scene.add(light);
 const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 20);
 
-const state = { mouthTarget: 0, mouth: 0, emotion: "neutral", weights: {} };
+const state = { mouthTarget: 0, mouth: 0, emotion: "neutral", weights: {}, pose: "stand" };
+const FRAME_MS = 1000 / 30; // 30コマ/秒に抑えて軽くする
 
 async function loadVrm() {
   const bytes = await window.homare.readVrm();
@@ -40,11 +41,14 @@ async function loadVrm() {
   bone("leftLowerArm").rotation.z = 0.15;
   bone("rightLowerArm").rotation.z = -0.15;
 
-  // 胸から上を映す
+  // 全身を映す（足元をウィンドウの下端に合わせる）
   vrm.scene.updateMatrixWorld(true);
-  const head = bone("head").getWorldPosition(new THREE.Vector3());
-  const center = new THREE.Vector3(0, head.y - 0.1, 0);
-  camera.position.set(0, center.y, 1.25);
+  const box = new THREE.Box3().setFromObject(vrm.scene);
+  const height = box.max.y - box.min.y;
+  const visible = height * 1.08;
+  const distance = visible / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const center = new THREE.Vector3(0, box.min.y + visible / 2 - height * 0.02, 0);
+  camera.position.set(0, center.y, distance);
   camera.lookAt(center);
   if (vrm.lookAt) vrm.lookAt.target = camera;
   return vrm;
@@ -77,14 +81,72 @@ const arms = {
 window.homare.onCmd((cmd) => {
   if (typeof cmd.mouth === "number") state.mouthTarget = cmd.mouth;
   if (typeof cmd.emotion === "string") state.emotion = cmd.emotion;
+  if (typeof cmd.pose === "string") state.pose = cmd.pose;
 });
+
+// マウスが体の上にあるか（その画素が不透明か）を、描いた直後に1画素だけ読んで調べる
+const pointer = { x: -1, y: -1, dirty: false, over: false, dragging: false };
+const gl = renderer.getContext();
+const pixel = new Uint8Array(4);
+window.addEventListener("mousemove", (e) => {
+  pointer.x = e.clientX;
+  pointer.y = e.clientY;
+  pointer.dirty = true;
+});
+window.addEventListener("mouseleave", () => setOver(false));
+window.addEventListener("mousedown", (e) => {
+  if (e.button === 0 && pointer.over) {
+    pointer.dragging = true;
+    window.homare.dragStart();
+  }
+});
+window.addEventListener("mouseup", () => {
+  if (!pointer.dragging) return;
+  pointer.dragging = false;
+  window.homare.dragEnd();
+});
+function setOver(over) {
+  if (over === pointer.over || pointer.dragging) return;
+  pointer.over = over;
+  window.homare.setHover(over);
+  document.body.style.cursor = over ? "grab" : "default";
+}
+function checkPointer() {
+  if (!pointer.dirty) return;
+  pointer.dirty = false;
+  const dpr = window.devicePixelRatio;
+  const px = Math.floor(pointer.x * dpr);
+  const py = Math.floor((window.innerHeight - pointer.y) * dpr);
+  gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+  setOver(pixel[3] > 20);
+}
+
+const legs = {
+  left: { upper: bone("leftUpperLeg"), lower: bone("leftLowerLeg"), phase: 0 },
+  right: { upper: bone("rightUpperLeg"), lower: bone("rightLowerLeg"), phase: Math.PI },
+};
+
+// ポーズ: held（つままれて足ぶらぶら）/ fall（腕を上げて落ちる）/ stand（ふつう）
+function applyPose(t) {
+  const held = state.pose === "held";
+  const fall = state.pose === "fall";
+  for (const leg of Object.values(legs)) {
+    const swing = held ? Math.sin(t * 6 + leg.phase) * 0.35 : 0;
+    if (leg.upper) leg.upper.rotation.x = swing - (fall ? 0.2 : 0);
+    if (leg.lower) leg.lower.rotation.x = held ? 0.3 + Math.max(0, swing) : fall ? 0.4 : 0;
+  }
+  return held ? 0.6 : fall ? -0.5 : 1.2; // 腕の下ろし具合（小さいほど上がる）
+}
 
 const timer = new THREE.Timer();
 let blinkIn = nextBlinkDelay();
 let blinkT = -1;
 
-function animate() {
+let lastFrame = 0;
+function animate(now) {
   requestAnimationFrame(animate);
+  if (now - lastFrame < FRAME_MS) return;
+  lastFrame = now;
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   const t = timer.getElapsed();
@@ -128,13 +190,15 @@ function animate() {
     neck.rotation.z = Math.sin(t * 0.37) * 0.04; // 首をかしげる
   }
   if (head) head.rotation.x = Math.sin(t * 0.9) * 0.02 + state.mouth * 0.06; // 話すとうなずくように
+  const armDown = applyPose(t);
   for (const arm of Object.values(arms)) {
     const swing = Math.sin(t * 0.8 + (arm.sign > 0 ? 0 : Math.PI)) * 0.04;
-    if (arm.upper) arm.upper.rotation.z = arm.base + arm.sign * swing;
+    if (arm.upper) arm.upper.rotation.z = arm.sign * (armDown + swing);
     if (arm.lower) arm.lower.rotation.z = arm.sign * (0.15 + Math.abs(swing));
   }
 
   vrm.update(dt);
   renderer.render(scene, camera);
+  checkPointer();
 }
-animate();
+requestAnimationFrame(animate);

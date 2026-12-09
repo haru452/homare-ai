@@ -88,7 +88,7 @@ def test_load_config_reads_avatar_section(tmp_path):
     a = load_config(path).avatar
     assert a.enabled is True
     assert a.vrm_path.endswith("homare-nako.vrm")
-    assert (a.width, a.height) == (180, 300)
+    assert (a.width, a.height) == (270, 450)
 
 
 def test_load_config_without_avatar_section(tmp_path):
