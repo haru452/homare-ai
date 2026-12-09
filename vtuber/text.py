@@ -34,7 +34,8 @@ def split_sentences(buffer: str) -> tuple[list[str], str]:
     return sentences, buffer[start:]
 
 
-_EMOTION_TAG = re.compile(r"\[(?:joy|angry|sorrow|fun|neutral)\]", re.IGNORECASE)
+# 感情の印（知らない英単語や全角のかっこも含む）は読まない
+_EMOTION_TAG = re.compile(r"[\[［【]\s*[A-Za-zＡ-Ｚａ-ｚ_]+\s*[\]］】]")
 
 
 def clean_for_speech(text: str) -> str:

@@ -8,8 +8,12 @@ from vtuber.unity_log import UnityError
 
 ERROR_WORDS = ("エラー", "error")
 SEARCH_WORDS = ("調べて", "検索して", "ググって")
-HIDE_WORDS = ("どいて", "消えて", "隠れて")
-SHOW_WORDS = ("戻って", "出てきて")
+# 「どいて」はユーザーの指定なので、文のどこにあっても消える。
+# ほかの言葉は普通の文にもよく出る（「エラーが消えてくれない」）ので、文の最後に命令として来たときだけ
+HIDE_ALWAYS = ("どいて",)
+_COMMAND_END = r"(よ|ね|ってば|ください|くれる|ほしい)?[\s、。！？!?ー〜～]*$"
+HIDE_RE = re.compile(r"(消えて|隠れて)" + _COMMAND_END)
+SHOW_RE = re.compile(r"(戻って|戻ってきて|出てきて)" + _COMMAND_END)
 # 画面を見てほしいときの言い方。ただの言葉の一部（「見てた」「画面遷移」「本物に見える」）では反応しない
 SCREEN_PATTERNS = (
     re.compile(r"画面(を|の|に|って)?(見|み|どう|何|なに|映)"),  # 「画面見て」「画面どう？」
@@ -29,9 +33,11 @@ class Intent(Enum):
 
 def detect_intent(text: str) -> Intent:
     # アバターを消す・戻すは短い命令なので、ほかの合図より先に見る
-    if any(w in text for w in HIDE_WORDS):
+    if any(w in text for w in HIDE_ALWAYS):
         return Intent.HIDE
-    if any(w in text for w in SHOW_WORDS):
+    if HIDE_RE.search(text):
+        return Intent.HIDE
+    if SHOW_RE.search(text):
         return Intent.SHOW
     lowered = text.lower()
     if any(w in lowered for w in ERROR_WORDS):

@@ -38,6 +38,11 @@ app.whenReady().then(() => {
   win.setIgnoreMouseEvents(true); // クリックは後ろのウィンドウへ
 
   ipcMain.handle("read-vrm", () => fs.promises.readFile(vrmPath));
+  // VRM を表示できなかったら、見えない窓を残さずに終わる（理由は avatar.log に残る）
+  ipcMain.on("fatal", (_event, message) => {
+    process.stderr.write(`[avatar] 表示できませんでした: ${message}\n`);
+    app.exit(1);
+  });
   // 画面側のエラーを標準エラーに出す（不具合を調べるため）
   win.webContents.on("console-message", (event) => {
     if (event.level === "error" || event.level === "warning") process.stderr.write(`[avatar] ${event.message}\n`);

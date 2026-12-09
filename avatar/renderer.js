@@ -54,10 +54,25 @@ function nextBlinkDelay() {
   return 2 + Math.random() * 4;
 }
 
-const vrm = await loadVrm();
+let vrm;
+try {
+  vrm = await loadVrm();
+  if (!vrm || !vrm.expressionManager) throw new Error("VRM の表情データがありません");
+} catch (e) {
+  window.homare.reportFatal(String(e && e.stack ? e.stack : e));
+  throw e;
+}
 const em = vrm.expressionManager;
-const spine = vrm.humanoid.getNormalizedBoneNode("spine");
-const neck = vrm.humanoid.getNormalizedBoneNode("neck");
+const bone = (name) => vrm.humanoid.getNormalizedBoneNode(name); // 無いボーンは null
+const hips = bone("hips");
+const spine = bone("spine");
+const chest = bone("upperChest") ?? bone("chest");
+const neck = bone("neck");
+const head = bone("head");
+const arms = {
+  left: { upper: bone("leftUpperArm"), lower: bone("leftLowerArm"), base: 1.2, sign: 1 },
+  right: { upper: bone("rightUpperArm"), lower: bone("rightLowerArm"), base: -1.2, sign: -1 },
+};
 
 window.homare.onCmd((cmd) => {
   if (typeof cmd.mouth === "number") state.mouthTarget = cmd.mouth;
@@ -100,10 +115,24 @@ function animate() {
     em.setValue(name, state.weights[name]);
   }
 
-  // 呼吸と、ゆっくりした首の揺れ
-  spine.rotation.x = Math.sin(t * 1.6) * 0.015;
-  neck.rotation.y = Math.sin(t * 0.5) * 0.05;
-  neck.rotation.z = Math.sin(t * 0.37) * 0.02;
+  // アイドル中も棒立ちにならないよう、いくつかの周期の違う揺れを重ねる
+  const sway = Math.sin(t * 0.8);
+  if (hips) hips.rotation.z = sway * 0.025; // 体重を左右にゆっくり移す
+  if (spine) {
+    spine.rotation.z = -sway * 0.02; // 腰の傾きを上体で打ち消して自然に
+    spine.rotation.x = Math.sin(t * 1.6) * 0.015; // 呼吸
+  }
+  if (chest) chest.rotation.y = Math.sin(t * 0.55) * 0.04; // 上体を少しひねる
+  if (neck) {
+    neck.rotation.y = Math.sin(t * 0.45) * 0.08 + Math.sin(t * 1.3) * 0.02; // きょろきょろ
+    neck.rotation.z = Math.sin(t * 0.37) * 0.04; // 首をかしげる
+  }
+  if (head) head.rotation.x = Math.sin(t * 0.9) * 0.02 + state.mouth * 0.06; // 話すとうなずくように
+  for (const arm of Object.values(arms)) {
+    const swing = Math.sin(t * 0.8 + (arm.sign > 0 ? 0 : Math.PI)) * 0.04;
+    if (arm.upper) arm.upper.rotation.z = arm.base + arm.sign * swing;
+    if (arm.lower) arm.lower.rotation.z = arm.sign * (0.15 + Math.abs(swing));
+  }
 
   vrm.update(dt);
   renderer.render(scene, camera);

@@ -98,3 +98,17 @@ def test_polite_request_is_screen():
 )
 def test_hide_show_priority(text, intent):
     assert detect_intent(text) == intent
+
+
+@pytest.mark.parametrize(
+    "text,intent",
+    [
+        ("エラーが消えてくれない", Intent.ERROR),
+        ("前のシーンに戻ってしまうんだよね", Intent.CHAT),
+        ("戻ってきて", Intent.SHOW),
+        ("ちょっと隠れて", Intent.HIDE),
+        ("どいてって言ったら消えるの？", Intent.HIDE),
+    ],
+)
+def test_hide_show_only_for_short_commands_except_doite(text, intent):
+    assert detect_intent(text) == intent

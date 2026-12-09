@@ -7,3 +7,4 @@ __pycache__/
 .claude/settings.local.json
 *.egg-info/
 avatar/node_modules/
+avatar/avatar.log

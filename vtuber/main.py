@@ -141,7 +141,11 @@ def main() -> None:
         for p in problems:
             print(p)
         sys.exit(1)
-    avatar, avatar_reason = start_avatar(cfg.avatar, ROOT / "avatar")
+    avatar, avatar_reason = start_avatar(
+        cfg.avatar,
+        ROOT / "avatar",
+        on_dead=lambda: print("[アバターが止まりました。理由は avatar/avatar.log にあります]", flush=True),
+    )
     if avatar_reason:
         print(f"{avatar_reason}（アバター無しで続けます）")
     brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))

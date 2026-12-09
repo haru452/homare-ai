@@ -9,20 +9,26 @@ import socket
 import subprocess
 import threading
 from collections import deque
+from collections.abc import Callable
 from pathlib import Path
 
 from vtuber.config import AvatarConfig
 
 SEND_INTERVAL = 0.033
+MAX_PENDING = 100
+SEND_TIMEOUT = 2.0  # アバターが固まって読まなくなっても、これ以上は待たない
+LOG_NAME = "avatar.log"
 
 
 class AvatarLink:
-    def __init__(self, stream, proc=None, sock=None):
+    def __init__(self, stream, proc=None, sock=None, on_dead: Callable[[], None] = lambda: None):
         self.stream = stream  # write/flush/close を持つもの（本番はソケットのファイル）
         self.proc = proc
         self.sock = sock
+        self.on_dead = on_dead  # アバターが止まったとき1回だけ呼ぶ
+        self._dead = False
         self._lock = threading.Lock()
-        self._commands: deque[dict] = deque()
+        self._commands: deque[dict] = deque(maxlen=MAX_PENDING)  # 相手が詰まっても無限に溜めない
         self._mouth: float | None = None
         self._sent_mouth: float | None = None
         self._closed = threading.Event()
@@ -41,6 +47,11 @@ class AvatarLink:
 
     def close(self) -> None:
         self._closed.set()
+        if self.sock is not None:
+            try:  # 先に接続を切る。送信が詰まっていても、書き込みが失敗して戻る
+                self.sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
         self._thread.join(timeout=1)
         for closable in (self.stream, self.sock):  # Electron 側は接続が切れたら終了する
             try:
@@ -68,15 +79,23 @@ class AvatarLink:
                 return
 
     def _write(self, command: dict) -> None:
+        if self._dead:
+            return
         try:
             self.stream.write(json.dumps(command) + "\n")
             self.stream.flush()
         except (OSError, ValueError):  # アバターが落ちていても会話は続ける
-            pass
+            self._dead = True
+            if not self._closed.is_set():
+                self.on_dead()
 
 
 def start_avatar(
-    cfg: AvatarConfig, avatar_dir: Path, popen=subprocess.Popen, connect_timeout: float = 20.0
+    cfg: AvatarConfig,
+    avatar_dir: Path,
+    popen=subprocess.Popen,
+    connect_timeout: float = 20.0,
+    on_dead: Callable[[], None] = lambda: None,
 ) -> tuple[AvatarLink | None, str | None]:
     if not cfg.enabled:
         return None, None
@@ -92,11 +111,12 @@ def start_avatar(
     server.settimeout(connect_timeout)
     port = server.getsockname()[1]
     try:
+        log = open(avatar_dir / LOG_NAME, "w", encoding="utf-8")  # 画面側のエラーはここに残る
         proc = popen(
             [str(exe), str(avatar_dir), "--vrm", cfg.vrm_path, "--width", str(cfg.width),
              "--height", str(cfg.height), "--port", str(port)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
         )
     except OSError as e:
         server.close()
@@ -109,4 +129,5 @@ def start_avatar(
     finally:
         server.close()
     conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # 口パクを遅らせない
-    return AvatarLink(conn.makefile("w", encoding="utf-8"), proc, conn), None
+    conn.settimeout(SEND_TIMEOUT)
+    return AvatarLink(conn.makefile("w", encoding="utf-8"), proc, conn, on_dead), None

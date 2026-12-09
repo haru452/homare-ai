@@ -145,3 +145,45 @@ def test_start_avatar_gives_up_when_app_never_connects(tmp_path):
                                 connect_timeout=0.3)
     assert link is None and "つながりません" in reason
     assert killed == [True]
+
+
+def test_close_returns_when_write_is_blocked():
+    import threading
+
+    release = threading.Event()
+
+    class BlockingStream:
+        def write(self, s):
+            release.wait(5)  # 相手が読まず、送信が詰まった状態
+            raise OSError("broken")
+
+        def flush(self):
+            pass
+
+        def close(self):
+            pass
+
+    class Sock:
+        def shutdown(self, how):
+            release.set()  # 接続を切ると、詰まっていた書き込みが失敗して戻る
+
+        def close(self):
+            pass
+
+    link = AvatarLink(BlockingStream(), FakeProc(), Sock())
+    link.set_emotion("joy")
+    time.sleep(0.1)
+    start = time.time()
+    link.close()
+    assert time.time() - start < 2
+
+
+def test_reports_dead_avatar_once():
+    dead = []
+    proc = FakeProc(fail=True)
+    link = AvatarLink(proc.stdin, proc, on_dead=lambda: dead.append(1))
+    link.set_emotion("joy")
+    link.set_visible(True)
+    time.sleep(0.2)
+    link.close()
+    assert dead == [1]
