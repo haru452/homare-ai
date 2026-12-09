@@ -45,3 +45,25 @@ def test_format_results_numbers_entries():
 
 def test_format_results_empty():
     assert format_results([]) == "（検索結果なし）"
+
+
+@pytest.mark.parametrize(
+    "text,intent",
+    [
+        ("今何開いてるか見れる？", Intent.SCREEN),
+        ("見て、今のジャンプ", Intent.SCREEN),
+        ("この画面どう思う？", Intent.SCREEN),
+        ("エラー見て", Intent.ERROR),
+        ("Unity調べて、画面見て", Intent.SEARCH),
+        ("今のジャンプ見た？", Intent.CHAT),
+    ],
+)
+def test_detect_intent_screen_priority(text, intent):
+    assert detect_intent(text) == intent
+
+
+def test_screen_context_contains_rule():
+    from vtuber.router import build_screen_context
+
+    c = build_screen_context("これ何？")
+    assert "これ何？" in c and "画像" in c and "1〜3文" in c

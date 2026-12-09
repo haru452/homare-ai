@@ -7,12 +7,14 @@ from vtuber.unity_log import UnityError
 
 ERROR_WORDS = ("エラー", "error")
 SEARCH_WORDS = ("調べて", "検索して", "ググって")
+SCREEN_WORDS = ("画面", "見て", "見える", "見れる")
 
 
 class Intent(Enum):
     CHAT = "chat"
     ERROR = "error"
     SEARCH = "search"
+    SCREEN = "screen"
 
 
 def detect_intent(text: str) -> Intent:
@@ -20,7 +22,9 @@ def detect_intent(text: str) -> Intent:
     if any(w in lowered for w in ERROR_WORDS):
         return Intent.ERROR
     if any(w in text for w in SEARCH_WORDS):
-        return Intent.SEARCH
+        return Intent.SEARCH  # 画面より先: 画面の中身を検索APIに送らないため
+    if any(w in text for w in SCREEN_WORDS):
+        return Intent.SCREEN
     return Intent.CHAT
 
 
@@ -46,4 +50,11 @@ def build_search_context(user_text: str, query: str, results: list[SearchResult]
         f"【検索語】\n{query}\n\n"
         f"【検索結果】\n{format_results(results)}\n\n"
         "検索結果をもとに1〜3文で答えて。結果に無いことは分からないと言う。"
+    )
+
+
+def build_screen_context(user_text: str) -> str:
+    return (
+        f"{user_text}\n\n"
+        "添付の画像はユーザーの今の画面。画面の様子をふまえて1〜3文で答えて。画面に無いことは言わない。"
     )
