@@ -6,6 +6,7 @@ from collections.abc import Iterator
 import httpx
 
 from vtuber.config import CharacterConfig, LlmConfig
+from vtuber.router import SEARCH_WORDS
 from vtuber.text import split_sentences
 
 RULES = (
@@ -13,6 +14,11 @@ RULES = (
     "絵文字・顔文字・記号・箇条書き・Markdownは使わない。"
     "自分の名前は{name}。"
 )
+
+
+QUERY_SYSTEM = "ユーザーの依頼から、Web検索に使う検索語を1行だけ出力する。説明や記号は付けない。"
+QUERY_HISTORY_MESSAGES = 6
+QUERY_NUM_PREDICT = 40
 
 
 class LlmError(Exception):
@@ -30,11 +36,13 @@ class Brain:
         self.system_prompt = system_prompt
         self.history: list[dict] = []
 
-    def stream_reply(self, user_text: str) -> Iterator[str]:
+    def stream_reply(self, user_text: str, context: str | None = None) -> Iterator[str]:
+        """context があればLLMにはそれを送り、履歴には user_text だけを残す。"""
         user_msg = {"role": "user", "content": user_text}
+        sent_msg = {"role": "user", "content": context or user_text}
         body = {
             "model": self.cfg.model,
-            "messages": [{"role": "system", "content": self.system_prompt}, *self.history, user_msg],
+            "messages": [{"role": "system", "content": self.system_prompt}, *self.history, sent_msg],
             "stream": True,
             "keep_alive": self.cfg.keep_alive,
             "options": {"num_predict": self.cfg.num_predict},
@@ -68,6 +76,42 @@ class Brain:
             yield rest
         self.history += [user_msg, {"role": "assistant", "content": full.strip()}]
         self.history = self.history[-self.cfg.max_history_turns * 2 :]
+
+
+    def make_search_query(self, request: str, extra: str | None = None) -> str:
+        lines = []
+        for m in self.history[-QUERY_HISTORY_MESSAGES:]:
+            who = "ユーザー" if m["role"] == "user" else "キャラ"
+            lines.append(f"{who}: {m['content']}")
+        if extra:
+            lines.append(f"直前のエラー: {extra}")
+        lines.append(f"依頼: {request}")
+        body = {
+            "model": self.cfg.model,
+            "messages": [
+                {"role": "system", "content": QUERY_SYSTEM},
+                {"role": "user", "content": "\n".join(lines)},
+            ],
+            "stream": False,
+            "keep_alive": self.cfg.keep_alive,
+            "options": {"num_predict": QUERY_NUM_PREDICT},
+        }
+        try:
+            r = self.client.post(f"{self.cfg.host}/api/chat", json=body, timeout=60)
+            r.raise_for_status()
+            data = r.json()
+            content = data["message"]["content"] if isinstance(data, dict) else None
+            if not isinstance(content, str):
+                raise ValueError("予期しない応答の形です")
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+            raise LlmError(f"検索語を作れませんでした: {e}") from e
+        first = content.strip().splitlines()[0] if content.strip() else ""
+        query = first.strip().strip("「」\"'").strip()
+        if query:
+            return query
+        for w in SEARCH_WORDS:
+            request = request.replace(w, "")
+        return request.strip()
 
 
 def _error_text(resp: httpx.Response) -> str:

@@ -105,3 +105,56 @@ def test_malformed_line_raises_llm_error():
     brain = Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
     with pytest.raises(LlmError):
         list(brain.stream_reply("やあ"))
+
+
+def test_context_is_sent_but_history_keeps_user_text():
+    requests = []
+    brain = make_brain([["了解。"]], requests)
+    list(brain.stream_reply("これ何？", context="長い検索結果入りの文章"))
+    assert requests[0]["messages"][-1]["content"] == "長い検索結果入りの文章"
+    assert brain.history[0]["content"] == "これ何？"
+
+
+def make_query_brain(answer, bodies):
+    def handler(request):
+        body = json.loads(request.content)
+        bodies.append(body)
+        if body.get("stream") is False:
+            return httpx.Response(200, json={"message": {"role": "assistant", "content": answer}, "done": True})
+        return httpx.Response(200, text=ndjson(["Rigidbodyが跳ねるの困るよね。"]))
+
+    return Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
+
+
+def test_make_search_query_uses_history_and_extra():
+    bodies = []
+    brain = make_query_brain("「Unity Rigidbody 跳ねる」\n説明", bodies)
+    list(brain.stream_reply("Rigidbodyが跳ねる"))
+    q = brain.make_search_query("これについて調べて", extra="NullReferenceException: x")
+    assert q == "Unity Rigidbody 跳ねる"
+    body = bodies[-1]
+    assert body["stream"] is False
+    assert body["options"]["num_predict"] == 40
+    assert "Rigidbody" in body["messages"][-1]["content"]
+    assert "NullReferenceException" in body["messages"][-1]["content"]
+    assert "これについて調べて" in body["messages"][-1]["content"]
+
+
+def test_make_search_query_falls_back_to_request_when_empty():
+    brain = make_query_brain("", [])
+    assert brain.make_search_query("Unityの物理を調べて") == "Unityの物理を"
+
+
+def test_make_search_query_raises_llm_error_on_failure():
+    def handler(request):
+        raise httpx.ConnectError("refused")
+
+    brain = Brain(httpx.Client(transport=httpx.MockTransport(handler)), make_cfg(), "SYSTEM")
+    with pytest.raises(LlmError):
+        brain.make_search_query("調べて")
+
+
+def test_make_search_query_raises_llm_error_on_odd_reply():
+    brain = Brain(httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))), make_cfg(), "SYSTEM")
+    with pytest.raises(LlmError):
+        brain.make_search_query("Unity調べて")
