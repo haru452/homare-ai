@@ -40,12 +40,33 @@ class UnityConfig:
 
 
 @dataclass(frozen=True)
+class VoiceConfig:
+    enabled: bool
+    stt_model: str
+    compute_type: str
+    end_silence_ms: int
+    min_speech_ms: int
+    mute_hotkey: str
+
+
+DEFAULT_VOICE = VoiceConfig(
+    enabled=False,
+    stt_model="large-v3-turbo",
+    compute_type="int8_float16",
+    end_silence_ms=700,
+    min_speech_ms=300,
+    mute_hotkey="alt+v",
+)
+
+
+@dataclass(frozen=True)
 class Config:
     character: CharacterConfig
     llm: LlmConfig
     tts: TtsConfig
     audio: AudioConfig
     unity: UnityConfig = UnityConfig(log_path=None)
+    voice: VoiceConfig = DEFAULT_VOICE
 
 
 def _get(data: dict[str, Any], dotted: str) -> Any:
@@ -84,4 +105,17 @@ def load_config(path: Path) -> Config:
         ),
         audio=AudioConfig(output_device=_get(data, "audio.output_device")),
         unity=UnityConfig(log_path=(data.get("unity") or {}).get("log_path")),
+        voice=_load_voice(data.get("voice") or {}),
+    )
+
+
+def _load_voice(v: dict[str, Any]) -> VoiceConfig:
+    d = DEFAULT_VOICE
+    return VoiceConfig(
+        enabled=bool(v.get("enabled", d.enabled)),
+        stt_model=str(v.get("stt_model", d.stt_model)),
+        compute_type=str(v.get("compute_type", d.compute_type)),
+        end_silence_ms=int(v.get("end_silence_ms", d.end_silence_ms)),
+        min_speech_ms=int(v.get("min_speech_ms", d.min_speech_ms)),
+        mute_hotkey=str(v.get("mute_hotkey", d.mute_hotkey)),
     )
