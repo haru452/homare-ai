@@ -22,6 +22,7 @@ from vtuber.hotkey import start_mute_hotkey
 from vtuber.listener import Listener, mic_frames
 from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
+from vtuber.screen import capture_screen_png
 from vtuber.search import SerperSearch, load_api_key
 from vtuber.segmenter import Segmenter
 from vtuber.stt import Transcriber, load_transcriber
@@ -144,7 +145,9 @@ def main() -> None:
     if searcher is None:
         print("（検索APIキー未設定: 調べものはできません）")
     log_path = Path(cfg.unity.log_path) if cfg.unity.log_path else default_log_path()
-    assistant = Assistant(brain, searcher, log_path, lambda line: print(f"  {line}", flush=True))
+    assistant = Assistant(
+        brain, searcher, log_path, lambda line: print(f"  {line}", flush=True), capture=capture_screen_png
+    )
 
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)

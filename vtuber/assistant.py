@@ -8,7 +8,13 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from vtuber.brain import Brain
-from vtuber.router import Intent, build_error_context, build_search_context, detect_intent
+from vtuber.router import (
+    Intent,
+    build_error_context,
+    build_screen_context,
+    build_search_context,
+    detect_intent,
+)
 from vtuber.search import SearchError, SearchResult, SerperSearch
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
 
@@ -22,11 +28,13 @@ class Assistant:
         searcher: SerperSearch | None,
         log_path: Path,
         show: Callable[[str], None],
+        capture: Callable[[], bytes] | None = None,
     ):
         self.brain = brain
         self.searcher = searcher
         self.log_path = log_path
         self.show = show
+        self.capture = capture
         self.last_error: UnityError | None = None
 
     def respond(self, user_text: str) -> Iterator[str]:
@@ -35,6 +43,8 @@ class Assistant:
             yield from self._explain_error(user_text)
         elif intent is Intent.SEARCH:
             yield from self._search(user_text)
+        elif intent is Intent.SCREEN:
+            yield from self._look(user_text)
         else:
             yield from self.brain.stream_reply(user_text)
 
@@ -70,6 +80,19 @@ class Assistant:
         self.show(f"検索: {query}")
         results = self._run_search(query, japanese=True)
         yield from self.brain.stream_reply(user_text, build_search_context(user_text, query, results))
+
+    def _look(self, user_text: str) -> Iterator[str]:
+        if self.capture is None:
+            yield "画面は見られないや。"
+            return
+        yield "どれどれ。"
+        try:
+            png = self.capture()
+        except Exception as e:  # 画面ロック中など
+            self.show(f"（画面を撮れませんでした: {e}）")
+            yield "画面が撮れなかったや。"
+            return
+        yield from self.brain.stream_reply(user_text, build_screen_context(user_text), images=[png])
 
     def _run_search(self, query: str, japanese: bool) -> list[SearchResult]:
         if self.searcher is None:

@@ -9,6 +9,7 @@ dependencies = [
     "sounddevice",
     "faster-whisper",
     "pynput",
+    "mss",
     "nvidia-cublas-cu12",
     "nvidia-cudnn-cu12>=9,<10",
 ]

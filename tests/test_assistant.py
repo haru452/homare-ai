@@ -126,3 +126,33 @@ def test_error_flow_follows_project_log_redirect(tmp_path):
     env = Env(tmp_path, log_text="Logs moved to project-relative Editor.log file, and subsequent logs will only be written to this file. See:\n" + real.as_posix() + "\n")
     list(env.assistant.respond("このエラー何？"))
     assert env.shown[0] == COMPILE
+
+
+import base64
+
+
+def make_look_env(tmp_path, capture):
+    env = Env(tmp_path)
+    env.assistant.capture = capture
+    return env
+
+
+def test_look_sends_screenshot(tmp_path):
+    env = make_look_env(tmp_path, lambda: b"PNG")
+    out = list(env.assistant.respond("今何開いてるか見て"))
+    assert out == ["どれどれ。", "やっほー。"]
+    assert env.llm_requests[-1]["messages"][-1]["images"] == [base64.b64encode(b"PNG").decode()]
+    assert env.search_bodies == []
+
+
+def test_look_capture_failure(tmp_path):
+    def boom():
+        raise OSError("locked")
+
+    env = make_look_env(tmp_path, boom)
+    assert list(env.assistant.respond("画面見て")) == ["どれどれ。", "画面が撮れなかったや。"]
+
+
+def test_look_without_capture(tmp_path):
+    env = make_look_env(tmp_path, None)
+    assert list(env.assistant.respond("画面見て")) == ["画面は見られないや。"]
