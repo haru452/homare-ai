@@ -35,6 +35,18 @@ class Voicevox:
         except httpx.HTTPError as e:
             raise TtsError(f"VOICEVOX で音声を作れませんでした: {e}") from e
 
+    def initialize_speaker(self, speaker_id: int) -> None:
+        """話者の音声モデルを先に読み込んで、最初の読み上げが遅くならないようにする。"""
+        try:
+            r = self.client.post(
+                f"{self.cfg.host}/initialize_speaker",
+                params={"speaker": speaker_id, "skip_reinit": "true"},
+                timeout=120,
+            )
+            r.raise_for_status()
+        except httpx.HTTPError as e:
+            raise TtsError(f"VOICEVOX の話者を準備できません: {e}") from e
+
     def version(self) -> str:
         try:
             r = self.client.get(f"{self.cfg.host}/version", timeout=5)

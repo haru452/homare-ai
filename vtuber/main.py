@@ -62,6 +62,7 @@ def main() -> None:
 
     print(f"{name}: 準備中...")
     warm_up(client, cfg)
+    vv.initialize_speaker(cfg.character.speaker_id)
     brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
     player = Player(cfg.audio.output_device)
 

@@ -50,3 +50,17 @@ def test_synthesize_raises_tts_error_when_engine_down():
 def test_version_returns_engine_version():
     vv = make_vv(lambda r: httpx.Response(200, json="0.25.0"))
     assert vv.version() == "0.25.0"
+
+
+def test_initialize_speaker_posts_speaker_id():
+    calls = []
+
+    def handler(request):
+        calls.append(request)
+        return httpx.Response(204)
+
+    make_vv(handler).initialize_speaker(14)
+    assert calls[0].method == "POST"
+    assert calls[0].url.path == "/initialize_speaker"
+    assert calls[0].url.params["speaker"] == "14"
+    assert calls[0].url.params["skip_reinit"] == "true"
