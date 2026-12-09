@@ -4,6 +4,7 @@ import re
 from enum import Enum
 
 from vtuber.search import SearchResult
+from vtuber.timer import parse_duration
 from vtuber.unity_log import UnityError
 
 ERROR_WORDS = ("エラー", "error")
@@ -14,6 +15,8 @@ HIDE_ALWAYS = ("どいて",)
 _COMMAND_END = r"(よ|ね|ってば|ください|くれる|ほしい)?[\s、。！？!?ー〜～]*$"
 HIDE_RE = re.compile(r"(消えて|隠れて)" + _COMMAND_END)
 SHOW_RE = re.compile(r"(戻って|戻ってきて|出てきて)" + _COMMAND_END)
+# 「3分後に教えて」。ただの「教えて」（「Unityのこと教えて」）は時間が読めたときだけタイマーにする
+TIMER_ASK_RE = re.compile(r"(後|ご|たったら|経ったら)に?教えて")
 # 画面を見てほしいときの言い方。ただの言葉の一部（「見てた」「画面遷移」「本物に見える」）では反応しない
 SCREEN_PATTERNS = (
     re.compile(r"画面(を|の|に|って)?(見|み|どう|何|なに|映)"),  # 「画面見て」「画面どう？」
@@ -29,6 +32,7 @@ class Intent(Enum):
     SCREEN = "screen"
     HIDE = "hide"
     SHOW = "show"
+    TIMER = "timer"
 
 
 def detect_intent(text: str) -> Intent:
@@ -39,6 +43,8 @@ def detect_intent(text: str) -> Intent:
         return Intent.HIDE
     if SHOW_RE.search(text):
         return Intent.SHOW
+    if "タイマー" in text or (TIMER_ASK_RE.search(text) and parse_duration(text)):
+        return Intent.TIMER
     lowered = text.lower()
     if any(w in lowered for w in ERROR_WORDS):
         return Intent.ERROR

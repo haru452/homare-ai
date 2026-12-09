@@ -112,3 +112,19 @@ def test_hide_show_priority(text, intent):
 )
 def test_hide_show_only_for_short_commands_except_doite(text, intent):
     assert detect_intent(text) == intent
+
+
+@pytest.mark.parametrize(
+    "text,intent",
+    [
+        ("5分のタイマーつけて", Intent.TIMER),
+        ("3分後に教えて", Intent.TIMER),
+        ("2分たったら教えて", Intent.TIMER),
+        ("タイマー止めて", Intent.TIMER),
+        ("タイマーあと何分？", Intent.TIMER),
+        ("Unityのこと教えて", Intent.CHAT),
+        ("タイマーのエラー調べて", Intent.TIMER),
+    ],
+)
+def test_detect_timer_intent(text, intent):
+    assert detect_intent(text) == intent

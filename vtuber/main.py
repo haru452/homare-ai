@@ -25,6 +25,7 @@ from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
 from vtuber.screen import capture_screen_png
 from vtuber.search import SerperSearch, load_api_key
+from vtuber.timer import Timers
 from vtuber.segmenter import Segmenter
 from vtuber.stt import Transcriber, load_transcriber
 from vtuber.tts import TtsError, Voicevox
@@ -168,6 +169,7 @@ def main() -> None:
         lambda line: print(f"  {line}", flush=True),
         capture=capture_screen_png,
         on_visibility=avatar.set_visible if avatar is not None else (lambda v: None),
+        timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
     )
     neutral_timer: threading.Timer | None = None
 
@@ -232,12 +234,18 @@ def main() -> None:
             kind, text = inbox.get()
             if kind == "exit":
                 break
+            if kind == "timer":  # タイマーが鳴った。会話の切れ目で1回だけ知らせる
+                if avatar is not None:
+                    avatar.set_emotion("joy")
+                kind, text = "say", f"{text}たったよ！"
             if kind == "say":
                 print(f"{name}: {text}")
                 try:
                     player.play(synthesize(text))
                 except Exception as e:
                     print(f"[エラー] {e}")
+                if avatar is not None:
+                    threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",)).start()
                 continue
             if neutral_timer is not None:
                 neutral_timer.cancel()
