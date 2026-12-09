@@ -139,7 +139,10 @@ def main() -> None:
             print(p)
         sys.exit(1)
     brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
-    player = Player(cfg.audio.output_device)
+    player = Player(
+        cfg.audio.output_device,
+        on_underflow=lambda n: print(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]", flush=True),
+    )
     api_key = load_api_key(os.environ)
     searcher = SerperSearch(client, api_key) if api_key else None
     if searcher is None:
