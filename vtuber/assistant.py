@@ -14,8 +14,10 @@ from vtuber.router import (
     build_screen_context,
     build_search_context,
     detect_intent,
+    timer_action,
 )
 from vtuber.search import SearchError, SearchResult, SerperSearch
+from vtuber.timer import MAX_SECONDS, Timers, format_duration, is_duration_answer, parse_duration
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
 
 SHOWN_URLS = 3
@@ -30,6 +32,7 @@ class Assistant:
         show: Callable[[str], None],
         capture: Callable[[], bytes] | None = None,
         on_visibility: Callable[[bool], None] = lambda visible: None,
+        timers: Timers | None = None,
     ):
         self.brain = brain
         self.searcher = searcher
@@ -37,11 +40,20 @@ class Assistant:
         self.show = show
         self.capture = capture
         self.on_visibility = on_visibility
+        self.timers = timers
+        self.awaiting_timer = False  # 「何分にする？」と聞き返したあと
         self.last_error: UnityError | None = None
 
     def respond(self, user_text: str) -> Iterator[str]:
+        if self.awaiting_timer:
+            self.awaiting_timer = False
+            if is_duration_answer(user_text):  # 「5分」のような答えだけ。雑談はそのまま雑談として返す
+                yield self._set_timer(parse_duration(user_text))
+                return
         intent = detect_intent(user_text)
-        if intent is Intent.HIDE:
+        if intent is Intent.TIMER:
+            yield self._timer(user_text)
+        elif intent is Intent.HIDE:
             self.on_visibility(False)
             yield "はーい、隠れるね。"
         elif intent is Intent.SHOW:
@@ -88,6 +100,28 @@ class Assistant:
         self.show(f"検索: {query}")
         results = self._run_search(query, japanese=True)
         yield from self.brain.stream_reply(user_text, build_search_context(user_text, query, results))
+
+    def _timer(self, user_text: str) -> str:
+        if self.timers is None:
+            return "タイマーは使えないや。"
+        action = timer_action(user_text)
+        if action == "cancel":
+            return "タイマーを止めたよ。" if self.timers.cancel_all() else "動いてるタイマーはないよ。"
+        if action == "remaining":
+            remaining = self.timers.next_remaining()
+            return "動いてるタイマーはないよ。" if remaining is None else f"あと{format_duration(remaining)}だよ。"
+        sec = parse_duration(user_text)
+        if sec is None:
+            self.awaiting_timer = True
+            return "何分にする？"
+        return self._set_timer(sec)
+
+    def _set_timer(self, sec: int | None) -> str:
+        if self.timers is None or not sec:
+            return "タイマーは使えないや。"
+        if sec > MAX_SECONDS:
+            return "タイマーは24時間までにしてね。"
+        return f"{self.timers.add(sec)}のタイマーをセットしたよ。"
 
     def _look(self, user_text: str) -> Iterator[str]:
         if self.capture is None:

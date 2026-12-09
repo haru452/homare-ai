@@ -25,6 +25,7 @@ from vtuber.pipeline import TurnControl, run_turn
 from vtuber.player import Player
 from vtuber.screen import capture_screen_png
 from vtuber.search import SerperSearch, load_api_key
+from vtuber.timer import Timers
 from vtuber.segmenter import Segmenter
 from vtuber.stt import Transcriber, load_transcriber
 from vtuber.tts import TtsError, Voicevox
@@ -168,8 +169,20 @@ def main() -> None:
         lambda line: print(f"  {line}", flush=True),
         capture=capture_screen_png,
         on_visibility=avatar.set_visible if avatar is not None else (lambda v: None),
+        timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
     )
     neutral_timer: threading.Timer | None = None
+
+    def schedule_neutral() -> None:
+        """話し終えて少したったら、表情を元に戻す（前の予約は取り消す）。"""
+        nonlocal neutral_timer
+        if avatar is None:
+            return
+        if neutral_timer is not None:
+            neutral_timer.cancel()
+        neutral_timer = threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",))
+        neutral_timer.daemon = True
+        neutral_timer.start()
 
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
@@ -232,12 +245,17 @@ def main() -> None:
             kind, text = inbox.get()
             if kind == "exit":
                 break
+            if kind == "timer":  # タイマーが鳴った。会話の切れ目で1回だけ知らせる
+                if avatar is not None:
+                    avatar.set_emotion("joy")
+                kind, text = "say", f"{text}たったよ！"
             if kind == "say":
                 print(f"{name}: {text}")
                 try:
                     player.play(synthesize(text))
                 except Exception as e:
                     print(f"[エラー] {e}")
+                schedule_neutral()
                 continue
             if neutral_timer is not None:
                 neutral_timer.cancel()
@@ -259,10 +277,7 @@ def main() -> None:
                 continue
             finally:
                 turns.end()
-                if avatar is not None:  # 話し終えて少したったら、表情を元に戻す
-                    neutral_timer = threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",))
-                    neutral_timer.daemon = True
-                    neutral_timer.start()
+                schedule_neutral()
             if stats.cancelled:
                 brain.settle_interrupted(text, "".join(stats.spoken))
                 print("[さえぎられました]")
@@ -278,6 +293,8 @@ def main() -> None:
         player.play(synthesize("またね！"))
     except Exception:  # 最後のあいさつが鳴らなくても終了はする
         pass
+    if neutral_timer is not None:
+        neutral_timer.cancel()
     if avatar is not None:
         avatar.close()
 

@@ -166,3 +166,65 @@ def test_hide_calls_visibility_without_llm(tmp_path):
     assert list(env.assistant.respond("戻って")) == ["ただいま！"]
     assert visibility == [False, True]
     assert env.llm_requests == []
+
+
+from vtuber.timer import Timers
+
+
+def make_timer_env(tmp_path):
+    env = Env(tmp_path)
+    created = []
+
+    class T:
+        def __init__(self, sec, fn):
+            self.sec, self.fn = sec, fn
+            created.append(self)
+
+        def cancel(self):
+            pass
+
+    fired = []
+    env.assistant.timers = Timers(on_fire=fired.append, clock=lambda: 0.0, start=T)
+    return env, created, fired
+
+
+def test_timer_set(tmp_path):
+    env, created, _ = make_timer_env(tmp_path)
+    assert list(env.assistant.respond("5分のタイマーつけて")) == ["5分のタイマーをセットしたよ。"]
+    assert created[0].sec == 300
+    assert env.llm_requests == []
+
+
+def test_timer_without_duration_asks(tmp_path):
+    env, created, _ = make_timer_env(tmp_path)
+    assert list(env.assistant.respond("タイマーつけて")) == ["何分にする？"]
+    assert created == []
+    assert list(env.assistant.respond("3分で")) == ["3分のタイマーをセットしたよ。"]
+    assert created[0].sec == 180
+
+
+def test_timer_cancel_and_remaining(tmp_path):
+    env, _, _ = make_timer_env(tmp_path)
+    assert list(env.assistant.respond("タイマーあと何分？")) == ["動いてるタイマーはないよ。"]
+    list(env.assistant.respond("90秒タイマー"))
+    assert list(env.assistant.respond("タイマー残りどれくらい？")) == ["あと1分30秒だよ。"]
+    assert list(env.assistant.respond("タイマー止めて")) == ["タイマーを止めたよ。"]
+    assert list(env.assistant.respond("タイマー止めて")) == ["動いてるタイマーはないよ。"]
+
+
+def test_timer_unavailable(tmp_path):
+    env = Env(tmp_path)
+    assert list(env.assistant.respond("5分のタイマーつけて")) == ["タイマーは使えないや。"]
+
+
+def test_timer_too_long_is_refused(tmp_path):
+    env, created, _ = make_timer_env(tmp_path)
+    assert list(env.assistant.respond("99999時間タイマー")) == ["タイマーは24時間までにしてね。"]
+    assert created == []
+
+
+def test_followup_ignores_unrelated_chat(tmp_path):
+    env, created, _ = make_timer_env(tmp_path)
+    list(env.assistant.respond("タイマーつけて"))
+    assert list(env.assistant.respond("ビルドに5分くらいかかるんだけど")) == ["やっほー。"]
+    assert created == []
