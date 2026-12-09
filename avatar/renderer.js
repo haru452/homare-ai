@@ -21,7 +21,7 @@ light.position.set(1, 1, 1).normalize();
 scene.add(light);
 const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.1, 20);
 
-const state = { mouthTarget: 0, mouth: 0, emotion: "neutral", weights: {}, pose: "stand", dir: 0, facing: 0 };
+const state = { mouthTarget: 0, mouth: 0, emotion: "neutral", weights: {}, pose: "stand" };
 const FRAME_MS = 1000 / 30; // 30コマ/秒に抑えて軽くする
 
 async function loadVrm() {
@@ -52,9 +52,6 @@ async function loadVrm() {
   camera.position.set(0, center.y, distance);
   camera.lookAt(center);
   camera.updateMatrixWorld(true);
-  // ウィンドウ下端から腰までの高さ（px）。座るときに、腰がちょうどふちに来るように使う
-  const hip = bone("hips").getWorldPosition(new THREE.Vector3()).project(camera);
-  window.homare.setMetrics({ hipPx: ((hip.y + 1) / 2) * window.innerHeight });
   if (vrm.lookAt) vrm.lookAt.target = camera;
   return vrm;
 }
@@ -86,7 +83,7 @@ const arms = {
 // Mixamo のモーション（avatar/animations/*.fbx）。あるものはそれで動かし、無いものは手作りの動き
 const mixer = new THREE.AnimationMixer(vrm.scene);
 const actions = {};
-for (const name of ["walk", "idle", "sit", "fall", "held"]) {
+for (const name of ["idle", "fall", "held"]) {
   const bytes = await window.homare.readAnimation(name);
   if (!bytes) continue;
   try {
@@ -117,7 +114,6 @@ window.homare.onCmd((cmd) => {
   if (typeof cmd.mouth === "number") state.mouthTarget = cmd.mouth;
   if (typeof cmd.emotion === "string") state.emotion = cmd.emotion;
   if (typeof cmd.pose === "string") state.pose = cmd.pose;
-  if (typeof cmd.dir === "number") state.dir = cmd.dir;
 });
 
 // マウスが体の上にあるか（その画素が不透明か）を、描いた直後に1画素だけ読んで調べる
@@ -162,37 +158,16 @@ const legs = {
   right: { upper: bone("rightUpperLeg"), lower: bone("rightLowerLeg"), phase: Math.PI },
 };
 
-// ポーズ: held（つままれて足ぶらぶら）/ fall（腕を上げて落ちる）/ walk（歩く）/ stand（ふつう）
-function applyPose(t, dt) {
+// ポーズ: held（つままれて足ぶらぶら）/ fall（腕を上げて落ちる）/ stand（ふつう）
+function applyPose(t) {
   const held = state.pose === "held";
   const fall = state.pose === "fall";
-  const walk = state.pose === "walk";
-  const sit = state.pose === "sit";
   for (const leg of Object.values(legs)) {
-    let swing = 0;
-    if (held) swing = Math.sin(t * 6 + leg.phase) * 0.35;
-    if (walk) swing = Math.sin(t * 7 + leg.phase) * 0.45;
-    let thigh = swing - (fall ? 0.2 : 0);
-    if (sit) thigh = -1.45; // 太ももを前へ（ふちに腰かける）
-    if (leg.upper) leg.upper.rotation.x = thigh;
-    let knee = 0;
-    if (held) knee = 0.3 + Math.max(0, swing);
-    if (fall) knee = 0.4;
-    if (walk) knee = Math.max(0, swing) * 1.2; // 後ろに振った足のひざを曲げる
-    if (sit) knee = 1.35 + Math.sin(t * 2.5 + leg.phase) * 0.25; // すねを下ろして、足をぶらぶら
-    if (leg.lower) leg.lower.rotation.x = knee;
+    const swing = held ? Math.sin(t * 6 + leg.phase) * 0.35 : 0;
+    if (leg.upper) leg.upper.rotation.x = swing - (fall ? 0.2 : 0);
+    if (leg.lower) leg.lower.rotation.x = held ? 0.3 + Math.max(0, swing) : fall ? 0.4 : 0;
   }
-  for (const arm of Object.values(arms)) {
-    if (arm.upper) arm.upper.rotation.x = walk ? -Math.sin(t * 7 + (arm.sign > 0 ? 0 : Math.PI)) * 0.35 : 0;
-  }
-  return held ? 0.6 : fall ? -0.5 : sit ? 1.0 : 1.2; // 腕の下ろし具合（小さいほど上がる）
-}
-
-// 歩く方向へ体を向ける（真横だと顔が見えないので少し手前を向く）
-function applyFacing(dt) {
-  const targetFacing = state.pose === "walk" ? state.dir * 1.1 : 0;
-  state.facing += (targetFacing - state.facing) * Math.min(1, dt * 6);
-  vrm.scene.rotation.y = Math.PI + state.facing; // rotateVRM0 済みの向き（π）が正面
+  return held ? 0.6 : fall ? -0.5 : 1.2; // 腕の下ろし具合（小さいほど上がる）
 }
 
 const timer = new THREE.Timer();
@@ -234,10 +209,9 @@ function animate(now) {
     em.setValue(name, state.weights[name]);
   }
 
-  applyFacing(dt);
   const clip = updateAction();
   if (clip) mixer.update(dt);
-  else proceduralPose(t, dt);
+  else proceduralPose(t);
 
   vrm.update(dt);
   renderer.render(scene, camera);
@@ -245,7 +219,7 @@ function animate(now) {
 }
 
 // モーションのファイルが無いときの、手作りの動き
-function proceduralPose(t, dt) {
+function proceduralPose(t) {
   // アイドル中も棒立ちにならないよう、いくつかの周期の違う揺れを重ねる
   const sway = Math.sin(t * 0.8);
   if (hips) hips.rotation.z = sway * 0.025; // 体重を左右にゆっくり移す
@@ -259,7 +233,7 @@ function proceduralPose(t, dt) {
     neck.rotation.z = Math.sin(t * 0.37) * 0.04; // 首をかしげる
   }
   if (head) head.rotation.x = Math.sin(t * 0.9) * 0.02 + state.mouth * 0.06; // 話すとうなずくように
-  const armDown = applyPose(t, dt);
+  const armDown = applyPose(t);
   for (const arm of Object.values(arms)) {
     const swing = Math.sin(t * 0.8 + (arm.sign > 0 ? 0 : Math.PI)) * 0.04;
     if (arm.upper) arm.upper.rotation.z = arm.sign * (armDown + swing);

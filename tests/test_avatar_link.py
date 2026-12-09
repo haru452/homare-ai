@@ -188,14 +188,3 @@ def test_reports_dead_avatar_once():
     link.close()
     assert dead == [1]
 
-
-def test_ledges_are_sent_only_when_changed():
-    proc = FakeProc()
-    link = AvatarLink(proc.stdin, proc)
-    link.set_ledges([(100, 600, 300)])
-    link.set_ledges([(100, 600, 300)])
-    link.set_ledges([])
-    time.sleep(0.2)
-    link.close()
-    msgs = [json.loads(l) for l in proc.stdin.lines if "ledges" in l]
-    assert msgs == [{"ledges": [[100, 600, 300]]}, {"ledges": []}]
