@@ -1,0 +1,77 @@
+import threading
+
+import pytest
+
+from vtuber.brain import LlmError
+from vtuber.pipeline import run_turn
+from vtuber.tts import TtsError
+
+
+def encode(s):
+    return s.encode()
+
+
+def test_run_turn_plays_in_order_and_records_text():
+    played = []
+    stats = run_turn("やあ", reply=lambda t: iter(["一。", "二。"]), synthesize=encode, play=played.append)
+    assert played == ["一。".encode(), "二。".encode()]
+    assert stats.spoken == ["一。", "二。"]
+    assert stats.first_audio_sec is not None
+    assert stats.total_sec >= stats.first_audio_sec
+
+
+def test_run_turn_starts_playing_before_reply_finishes():
+    first_played = threading.Event()
+
+    def reply(text):
+        yield "一。"
+        assert first_played.wait(timeout=2), "1文目の再生が生成完了前に始まっていない"
+        yield "二。"
+
+    def play(wav):
+        first_played.set()
+
+    stats = run_turn("やあ", reply=reply, synthesize=encode, play=play)
+    assert stats.spoken == ["一。", "二。"]
+
+
+def test_run_turn_skips_failed_sentence():
+    def synthesize(s):
+        if s == "二。":
+            raise TtsError("boom")
+        return s.encode()
+
+    played = []
+    stats = run_turn("やあ", reply=lambda t: iter(["一。", "二。", "三。"]), synthesize=synthesize, play=played.append)
+    assert stats.spoken == ["一。", "三。"]
+    assert stats.skipped == ["二。"]
+
+
+def test_run_turn_skips_unspeakable_sentence():
+    played = []
+    stats = run_turn("やあ", reply=lambda t: iter(["🎮", "よし。"]), synthesize=encode, play=played.append)
+    assert stats.spoken == ["よし。"]
+    assert played == ["よし。".encode()]
+
+
+def test_run_turn_speaks_cleaned_text():
+    played = []
+    run_turn("やあ", reply=lambda t: iter(["**ナイス**！"]), synthesize=encode, play=played.append)
+    assert played == ["ナイス！".encode()]
+
+
+def test_run_turn_reraises_llm_error_after_playing_received_audio():
+    def reply(text):
+        yield "一。"
+        raise LlmError("down")
+
+    played = []
+    with pytest.raises(LlmError):
+        run_turn("やあ", reply=reply, synthesize=encode, play=played.append)
+    assert played == ["一。".encode()]
+
+
+def test_run_turn_with_empty_reply():
+    stats = run_turn("やあ", reply=lambda t: iter([]), synthesize=encode, play=lambda w: None)
+    assert stats.spoken == []
+    assert stats.first_audio_sec is None
