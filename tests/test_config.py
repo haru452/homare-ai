@@ -15,12 +15,12 @@ def test_load_config_reads_all_sections(tmp_path):
     assert cfg.character.name == "ほまれ"
     assert cfg.character.speaker_id == 14
     assert "話し相手" in cfg.character.persona
-    assert cfg.llm.host == "http://localhost:11434"
+    assert cfg.llm.host == "http://127.0.0.1:11434"
     assert cfg.llm.model == "gemma3:12b"
     assert cfg.llm.max_history_turns == 10
     assert cfg.llm.num_predict == 200
     assert cfg.llm.keep_alive == "30m"
-    assert cfg.tts.host == "http://localhost:50021"
+    assert cfg.tts.host == "http://127.0.0.1:50021"
     assert cfg.tts.speed_scale == 1.1
     assert cfg.audio.output_device is None
 
@@ -112,3 +112,13 @@ def test_load_config_without_look_section(tmp_path):
     path = tmp_path / "config.yaml"
     path.write_text(text, encoding="utf-8")
     assert load_config(path).look.enabled is False
+
+
+def test_load_config_turns_localhost_into_ipv4(tmp_path):
+    # Windows では localhost がまず IPv6 を試し、つなぐたびに約2秒待たされるため
+    text = ROOT_CONFIG.read_text(encoding="utf-8").replace("127.0.0.1", "localhost")
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.llm.host == "http://127.0.0.1:11434"
+    assert cfg.tts.host == "http://127.0.0.1:50021"

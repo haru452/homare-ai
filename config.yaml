@@ -5,13 +5,13 @@ character:
     あなたは「ほまれ」。ユーザーがゲームで遊んだり、Unityでゲームを作ったり、プログラミングをしているときに隣にいる、明るくて気さくな話し相手です。
     タメ口で、ノリよく、ときどきツッコミを入れます。
 llm:
-  host: http://localhost:11434
+  host: http://127.0.0.1:11434
   model: gemma3:12b
   max_history_turns: 10
   num_predict: 200
   keep_alive: 30m      # モデルをVRAMに載せたままにして2回目以降を速くする
 tts:
-  host: http://localhost:50021
+  host: http://127.0.0.1:50021
   speed_scale: 1.1
 audio:
   output_device: null  # null = Windowsの既定の出力（ヘッドホン）
