@@ -1,0 +1,363 @@
+"""キーボードで話しかけると、キャラが声で返事するコンソールアプリ。
+
+使い方: .venv/Scripts/python -m vtuber.main [--config config.yaml]
+"""
+
+import argparse
+import itertools
+import os
+import queue
+import threading
+import sys
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import httpx
+import numpy as np
+
+from vtuber.assistant import SPONTANEOUS_TEXT, Assistant
+from vtuber.avatar_link import start_avatar
+from vtuber.brain import Brain, LlmError, build_system_prompt
+from vtuber.config import Config, VoiceConfig, load_config
+from vtuber.hotkey import start_mute_hotkey
+from vtuber.listener import Listener, mic_frames
+from vtuber.pipeline import TurnControl, run_turn
+from vtuber.player import Player
+from vtuber.screen import capture_screen_png, screen_fingerprint
+from vtuber.search import SerperSearch, load_api_key
+from vtuber.timer import Timers
+from vtuber.segmenter import Segmenter
+from vtuber.stt import Transcriber, load_transcriber
+from vtuber.tts import TtsError, Voicevox
+from vtuber.unity_log import default_log_path
+from vtuber.vad import SileroVad
+from vtuber.watcher import ScreenWatcher
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_CONFIG = ROOT / "config.yaml"
+NEUTRAL_AFTER_SEC = 3.0  # 話し終えてから表情を戻すまで
+
+
+def check_services(llm_client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
+    problems: list[str] = []
+    try:
+        r = llm_client.get(f"{cfg.llm.host}/api/tags", timeout=5)
+        r.raise_for_status()
+        names = {m.get("name") for m in r.json().get("models", [])}
+        if cfg.llm.model not in names:
+            problems.append(
+                f"モデル {cfg.llm.model} がありません。ollama pull {cfg.llm.model} を実行してください。"
+            )
+    except httpx.HTTPError:
+        problems.append("Ollamaが起動していません。Ollamaアプリを起動してください。")
+    try:
+        vv.version()
+    except TtsError:
+        problems.append("VOICEVOXが起動していません。VOICEVOXアプリを起動してください。")
+    return problems
+
+
+def warm_up(client: httpx.Client, cfg: Config) -> None:
+    """モデルを先にVRAMへ載せて、1回目の返事が遅くならないようにする。"""
+    client.post(
+        f"{cfg.llm.host}/api/chat",
+        json={"model": cfg.llm.model, "messages": [], "keep_alive": cfg.llm.keep_alive},
+        timeout=300,
+    )
+
+
+def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
+    """モデルと話者を先に読み込む。失敗したら案内メッセージを返す。"""
+    problems: list[str] = []
+    try:
+        warm_up(client, cfg)
+    except httpx.HTTPError:
+        problems.append(
+            f"Ollamaでモデル {cfg.llm.model} を読み込めませんでした。Ollamaを再起動して、もう一度試してください。"
+        )
+    try:
+        vv.initialize_speaker(cfg.character.speaker_id)
+    except TtsError:
+        problems.append(
+            f"話者ID {cfg.character.speaker_id} を準備できませんでした。config.yaml の speaker_id を確認してください。"
+        )
+    return problems
+
+
+def build_listener(
+    cfg: VoiceConfig,
+    on_speech_start: Callable[[], None],
+    on_text: Callable[[str], None],
+    make_frames: Callable[[], Iterator[np.ndarray]] = mic_frames,
+    on_error: Callable[[Exception], None] = lambda e: None,
+    load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
+    soft_max_ms: int | None = None,
+) -> tuple[Listener | None, str | None]:
+    """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。
+
+    soft_max_ms: これより長くしゃべり続けたら、息つぎの短い間でも区切る（配信モード用）。
+    """
+    if not cfg.enabled:
+        return None, None
+    try:
+        frames = make_frames()
+        first = next(frames)  # ここでマイクが開く
+    except Exception as e:
+        return None, f"マイクを開けませんでした: {e}"
+    try:
+        transcriber = load(cfg)
+        transcriber.warm_up()
+    except Exception as e:
+        return None, f"音声認識を準備できませんでした: {e}"
+    listener = Listener(
+        frames=itertools.chain([first], frames),
+        vad_prob=SileroVad().prob,
+        segmenter=Segmenter(
+            min_speech_ms=cfg.min_speech_ms, end_silence_ms=cfg.end_silence_ms, soft_max_ms=soft_max_ms
+        ),
+        transcribe=transcriber.transcribe,
+        on_speech_start=on_speech_start,
+        on_text=on_text,
+        on_error=on_error,
+    )
+    return listener, None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--stream", action="store_true", help="配信モード: 話した言葉をキャラの声で読み上げる")
+    parser.add_argument("--vrc", action="store_true", help="VRChatモード: アバター無しで、声を仮想ケーブルに流す")
+    args = parser.parse_args()
+
+    try:
+        cfg = load_config(args.config)
+    except ValueError as e:
+        print(e)
+        sys.exit(1)
+    if args.stream or args.vrc:
+        from vtuber.stream import run_stream
+
+        run_stream(cfg, ROOT / "avatar", vrc=args.vrc)
+        return
+    name = cfg.character.name
+    client = httpx.Client()
+    vv = Voicevox(client, cfg.tts)
+
+    problems = check_services(client, cfg, vv)
+    if problems:
+        for p in problems:
+            print(p)
+        sys.exit(1)
+
+    print(f"{name}: 準備中...")
+    problems = prepare(client, cfg, vv)
+    if problems:
+        for p in problems:
+            print(p)
+        sys.exit(1)
+    avatar, avatar_reason = start_avatar(
+        cfg.avatar,
+        ROOT / "avatar",
+        on_dead=lambda: print("[アバターが止まりました。理由は avatar/avatar.log にあります]", flush=True),
+    )
+    if avatar_reason:
+        print(f"{avatar_reason}（アバター無しで続けます）")
+    brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
+    if avatar is not None:
+        brain.on_emotion = avatar.set_emotion
+    player = Player(
+        cfg.audio.output_device,
+        on_underflow=lambda n: print(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]", flush=True),
+        on_level=avatar.set_mouth if avatar is not None else (lambda v: None),
+    )
+    api_key = load_api_key(os.environ)
+    searcher = SerperSearch(client, api_key) if api_key else None
+    if searcher is None:
+        print("（検索APIキー未設定: 調べものはできません）")
+    log_path = Path(cfg.unity.log_path) if cfg.unity.log_path else default_log_path()
+    avatar_visible = [True]
+
+    def set_visible(visible: bool) -> None:
+        avatar_visible[0] = visible
+        if avatar is not None:
+            avatar.set_visible(visible)
+
+    def set_watch(on: bool) -> None:
+        watcher.enabled = on
+
+    assistant = Assistant(
+        brain,
+        searcher,
+        log_path,
+        lambda line: print(f"  {line}", flush=True),
+        capture=capture_screen_png,
+        on_visibility=set_visible,
+        timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
+        on_watch=set_watch,
+        fingerprint=screen_fingerprint,
+    )
+    neutral_timer: threading.Timer | None = None
+
+    def schedule_neutral() -> None:
+        """話し終えて少したったら、表情を元に戻す（前の予約は取り消す）。"""
+        nonlocal neutral_timer
+        if avatar is None:
+            return
+        if neutral_timer is not None:
+            neutral_timer.cancel()
+        neutral_timer = threading.Timer(NEUTRAL_AFTER_SEC, avatar.set_emotion, args=("neutral",))
+        neutral_timer.daemon = True
+        neutral_timer.start()
+
+    def synthesize(text: str) -> bytes:
+        return vv.synthesize(text, cfg.character.speaker_id)
+
+    inbox: queue.Queue = queue.Queue()
+    turns = TurnControl()
+
+    def is_idle() -> bool:
+        """ほまれが自分から画面を見に行ってよいか（会話中・話しかけ途中・ミュート中・隠れている間はだめ）。"""
+        if not inbox.empty() or turns.active or not avatar_visible[0]:
+            return False
+        return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
+
+    watcher = ScreenWatcher(
+        cfg.look.interval_sec, cfg.look.quiet_after_sec, is_idle=is_idle, on_due=lambda: inbox.put(("look", None))
+    )
+    watcher.enabled = cfg.look.enabled
+
+    def is_idle_for_look() -> bool:
+        # 列に入れたあとで話しかけられていないか、取り出した時点でもう一度確かめる
+        if not (watcher.enabled and inbox.empty() and watcher.quiet_elapsed() and avatar_visible[0]):
+            return False
+        return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
+
+    def on_speech_start() -> None:
+        watcher.touch()
+        if turns.interrupt():  # 話している（話そうとしている）ターンがあれば止める
+            player.stop()
+
+    def on_listener_error(e: Exception) -> None:
+        print(f"[音声入力のエラー] {type(e).__name__}: {e}", flush=True)
+        if listener is not None and not listener.alive:
+            inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
+
+    def on_text(text: str) -> None:
+        watcher.touch()
+        print(f"\nあなた: {text}", flush=True)
+        inbox.put(("text", text))
+
+    if cfg.voice.enabled:
+        print("音声認識を準備中…（初回は1〜2分かかります）")
+    listener, reason = build_listener(cfg.voice, on_speech_start, on_text, on_error=on_listener_error)
+    if reason:
+        print(f"{reason}（キーボードだけで続けます）")
+    if listener is not None:
+        threading.Thread(target=listener.run, daemon=True).start()
+
+        def toggle_mute() -> None:
+            if not listener.alive:
+                inbox.put(("say", "マイクが止まってるから、ミュートは切り替えられないよ。"))
+                return
+            listener.muted = not listener.muted
+            inbox.put(("say", "ミュートするね。" if listener.muted else "聞いてるよ。"))
+
+        try:
+            start_mute_hotkey(cfg.voice.mute_hotkey, toggle_mute)
+        except Exception as e:
+            print(f"ミュートキーを登録できませんでした: {e}")
+
+    def read_keyboard() -> None:
+        try:
+            while True:
+                text = input().strip()
+                if text == "exit":
+                    break
+                if text:
+                    watcher.touch()
+                    inbox.put(("text", text))
+        except (EOFError, KeyboardInterrupt):
+            pass
+        inbox.put(("exit", None))
+
+    threading.Thread(target=read_keyboard, daemon=True).start()
+    watcher.start()
+
+    howto = "話しかけるか文字を入力してね。" if listener else "文字を入力してね。"
+    mute = f"{cfg.voice.mute_hotkey} でミュート、" if listener else ""
+    print(f"{name}: 準備できたよ！（{howto}{mute}終わるときは exit）")
+    try:
+        while True:
+            kind, text = inbox.get()
+            if kind == "exit":
+                break
+            if kind == "timer":  # タイマーが鳴った。会話の切れ目で1回だけ知らせる
+                if avatar is not None:
+                    avatar.set_emotion("joy")
+                kind, text = "say", f"{text}たったよ！"
+            if kind == "say":
+                print(f"{name}: {text}")
+                try:
+                    player.play(synthesize(text))
+                except Exception as e:
+                    print(f"[エラー] {e}")
+                schedule_neutral()
+                continue
+            if neutral_timer is not None:
+                neutral_timer.cancel()
+            reply = assistant.respond
+            if kind == "look":  # ひまなときに自分から画面を見る
+                if not is_idle_for_look():
+                    continue
+                text, reply = SPONTANEOUS_TEXT, (lambda _t: assistant.look_spontaneously())
+            cancel = turns.begin()
+            try:
+                stats = run_turn(
+                    text,
+                    reply,
+                    synthesize,
+                    player.play,
+                    on_speak=lambda line: print(f"{name}: {line}", flush=True),
+                    cancel=cancel,
+                )
+            except LlmError as e:
+                print(f"[エラー] {e}")
+                continue
+            except Exception as e:  # 想定外の失敗でも会話は続ける
+                print(f"[予期しないエラー] {type(e).__name__}: {e}")
+                continue
+            finally:
+                turns.end()
+                watcher.touch()  # 返事のあとしばらくは自分から話しかけない
+                schedule_neutral()
+            if stats.cancelled and kind == "look":
+                if stats.spoken:  # 途中まで話した分だけ覚える
+                    brain.remember_aside(SPONTANEOUS_TEXT, "".join(stats.spoken))
+                print("[さえぎられました]")
+                continue
+            if stats.cancelled:
+                brain.settle_interrupted(text, "".join(stats.spoken))
+                print("[さえぎられました]")
+                continue
+            if not stats.spoken and kind == "look":
+                continue  # 言うことが無かった
+            if stats.skipped:
+                print(f"[読み上げ失敗: {len(stats.skipped)}文]")
+            first = "-" if stats.first_audio_sec is None else f"{stats.first_audio_sec:.1f}秒"
+            print(f"[最初の声まで {first} / 全体 {stats.total_sec:.1f}秒]")
+    except KeyboardInterrupt:
+        print()
+    print(f"{name}: またね！")
+    try:
+        player.play(synthesize("またね！"))
+    except Exception:  # 最後のあいさつが鳴らなくても終了はする
+        pass
+    if neutral_timer is not None:
+        neutral_timer.cancel()
+    if avatar is not None:
+        avatar.close()
+
+
+if __name__ == "__main__":
+    main()

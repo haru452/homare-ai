@@ -1,0 +1,39 @@
+character:
+  name: ほまれ
+  speaker_id: 14       # VOICEVOX:冥鳴ひまり（ノーマル）。利用時はクレジット表記が必要
+  persona: |
+    あなたは「ほまれ」。ユーザーがゲームで遊んだり、Unityでゲームを作ったり、プログラミングをしているときに隣にいる、明るくて気さくな話し相手です。
+    タメ口で、ノリよく、ときどきツッコミを入れます。
+llm:
+  host: http://127.0.0.1:11434
+  model: gemma3:12b
+  max_history_turns: 10
+  num_predict: 200
+  keep_alive: 30m      # モデルをVRAMに載せたままにして2回目以降を速くする
+tts:
+  host: http://127.0.0.1:50021
+  speed_scale: 1.1
+audio:
+  output_device: null  # null = Windowsの既定の出力（ヘッドホン）
+unity:
+  log_path: null       # null = %LOCALAPPDATA%\Unity\Editor\Editor.log。ビルド版なら Player.log のパス
+voice:
+  enabled: true
+  stt_model: large-v3-turbo   # 重ければ small
+  compute_type: int8_float16
+  end_silence_ms: 700         # この長さ黙ったら話し終わり
+  min_speech_ms: 300          # これより短い音は無視（打鍵音・咳）
+  mute_hotkey: alt+v
+avatar:
+  enabled: true
+  vrm_path: avatar/vrm/model.vrm   # 自分のVRMを置く場所（config.yaml から見た場所。絶対パスも可）。VRMは git に入れない
+  width: 270          # ウィンドウの大きさ（px）
+  height: 450
+  camera: null        # 配信モードで顔を読むカメラの名前の一部（例: Pixel）。null = 最初に見つかったカメラ
+look:
+  enabled: true        # ときどき自分から画面を見て話しかける
+  interval_sec: 60     # 見に行く間隔（秒）
+  quiet_after_sec: 20  # 最後のやりとりからこの秒数は話しかけない
+vrc:
+  output_device: CABLE Input   # VRChatのマイクにつなぐ仮想ケーブル（VB-CABLE）の出力先の名前の一部
+  monitor: true                # 自分のヘッドホンにも同じ声を流す

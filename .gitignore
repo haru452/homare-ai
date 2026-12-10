@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.wav
+.superpowers/
+.pytest_cache/
+.claude/conversation-log.md
+.claude/settings.local.json
+*.egg-info/
+avatar/node_modules/
+avatar/avatar.log
+avatar/animations/*.fbx
+avatar/models/
+*.vrm
