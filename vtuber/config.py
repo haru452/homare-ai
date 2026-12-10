@@ -93,6 +93,11 @@ class Config:
     look: LookConfig = DEFAULT_LOOK
 
 
+def _ipv4_localhost(url: str) -> str:
+    """localhost → 127.0.0.1。Windows では localhost がまず IPv6 を試すため、つなぐたびに約2秒待たされる。"""
+    return url.replace("://localhost", "://127.0.0.1", 1)
+
+
 def _get(data: dict[str, Any], dotted: str) -> Any:
     node: Any = data
     for key in dotted.split("."):
@@ -117,14 +122,14 @@ def load_config(path: Path) -> Config:
             speaker_id=int(_get(data, "character.speaker_id")),
         ),
         llm=LlmConfig(
-            host=str(_get(data, "llm.host")),
+            host=_ipv4_localhost(str(_get(data, "llm.host"))),
             model=str(_get(data, "llm.model")),
             max_history_turns=int(_get(data, "llm.max_history_turns")),
             num_predict=int(_get(data, "llm.num_predict")),
             keep_alive=str(_get(data, "llm.keep_alive")),
         ),
         tts=TtsConfig(
-            host=str(_get(data, "tts.host")),
+            host=_ipv4_localhost(str(_get(data, "tts.host"))),
             speed_scale=float(_get(data, "tts.speed_scale")),
         ),
         audio=AudioConfig(output_device=_get(data, "audio.output_device")),
