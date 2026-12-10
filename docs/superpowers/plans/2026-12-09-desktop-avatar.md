@@ -85,7 +85,7 @@ def test_system_prompt_asks_for_emotion_tag(): assert "[joy]" in build_system_pr
 ```yaml
 avatar:
   enabled: true
-  vrm_path: C:/Users/haru0/Downloads/homare-nako.vrm   # 再配布禁止のモデルなので git に入れない
+  vrm_path: avatar/vrm/model.vrm   # 再配布禁止のモデルなので git に入れない
   width: 360
   height: 600
 ```

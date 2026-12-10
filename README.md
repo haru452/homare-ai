@@ -43,7 +43,7 @@ npm install
 node node_modules/electron/install.js
 ```
 
-そのあと、`config.yaml` の `avatar.vrm_path` を、自分の VRM ファイルの場所に書きかえます。
+そのあと、自分の VRM ファイルを `avatar/vrm/model.vrm` に置きます。別の場所に置くときは、`config.yaml` の `avatar.vrm_path` をその場所に書きかえます。
 
 ## 起動
 

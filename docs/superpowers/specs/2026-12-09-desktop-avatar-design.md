@@ -16,7 +16,7 @@
 ## 決まったこと（ユーザー決定）
 - 表示場所はデスクトップ（A）。配信だけ（B）ではない
 - 一番メモリを使わないやり方。実測で pywebview（WebView2）≒ Electron ≒ 約300MB。pywebview は Windows で背景の透明化が効かなかった（2通り試作して失敗）ため、**Electron** を使う
-- モデル: `C:\Users\haru0\Downloads\homare-nako.vrm`（かなか式ナコちゃん / 鹿仲茉菜、VRM 0.x）。再配布禁止なので git に入れない
+- モデル: `avatar/vrm/model.vrm`（かなか式ナコちゃん / 鹿仲茉菜、VRM 0.x）。再配布禁止なので git に入れない
 - 「どいて」と言ったら消える
 - 簡単な感情で表情も動く（ユーザー要望で追加）
 

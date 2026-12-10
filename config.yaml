@@ -26,7 +26,7 @@ voice:
   mute_hotkey: alt+v
 avatar:
   enabled: true
-  vrm_path: C:/Users/haru0/Downloads/homare-nako.vrm   # 再配布禁止のモデルなので git に入れない
+  vrm_path: avatar/vrm/model.vrm   # 自分のVRMを置く場所（config.yaml から見た場所。絶対パスも可）。VRMは git に入れない
   width: 270          # ウィンドウの大きさ（px）
   height: 450
   camera: null        # 配信モードで顔を読むカメラの名前の一部（例: Pixel）。null = 最初に見つかったカメラ

@@ -10,3 +10,4 @@ avatar/node_modules/
 avatar/avatar.log
 avatar/animations/*.fbx
 avatar/models/
+*.vrm
