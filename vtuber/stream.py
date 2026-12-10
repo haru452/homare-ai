@@ -82,6 +82,7 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
         cfg.avatar,
         avatar_dir,
         on_dead=lambda: log("[アバターが止まりました。理由は avatar/avatar.log にあります]"),
+        face=True,
     )
     if avatar_reason:
         print(f"{avatar_reason}（アバター無しで続けます）")

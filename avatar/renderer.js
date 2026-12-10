@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { mixamoClip } from "./mixamo.js";
+import { faceToHead, blinkFrom, smooth } from "./face.js";
 
 // Python から来る感情名 → VRM の表情名（VRM 0.x の joy などは three-vrm で happy などになる）
 const EXPRESSIONS = { joy: "happy", angry: "angry", sorrow: "sad", fun: "relaxed" };
@@ -110,6 +111,46 @@ function updateAction() {
   return currentAction;
 }
 
+// 配信モードのときだけ、カメラで読んだ自分の顔の動きをまねる（読み取りの部分は必要なときだけ読み込む）
+let tracker = null;
+const faceOptions = await window.homare.faceOptions();
+if (faceOptions.enabled) {
+  import("./tracker.js")
+    .then((m) => m.startFaceTracking({ camera: faceOptions.camera, log: window.homare.log }))
+    .then((t) => (tracker = t))
+    .catch((e) => window.homare.log(`顔の読み取りを使えません: ${e && e.message ? e.message : e}（手作りの動きで続けます）`));
+}
+// w: 顔の動きをどれだけ効かせるか（顔が映ると 1 へ、映らなくなると 0 へゆっくり戻る）
+const face = { w: 0, yaw: 0, pitch: 0, roll: 0, blink: 0 };
+const FACE_FRESH_MS = 500;
+const faceOffset = new THREE.Quaternion();
+const faceEuler = new THREE.Euler();
+
+function updateFace(dt) {
+  const f = tracker?.latest;
+  const fresh = !!f && performance.now() - f.at < FACE_FRESH_MS;
+  face.w = smooth(face.w, fresh ? 1 : 0, dt, 4);
+  if (!fresh) return;
+  const h = faceToHead(f.angles);
+  face.yaw = smooth(face.yaw, h.yaw, dt, 15);
+  face.pitch = smooth(face.pitch, h.pitch, dt, 15);
+  face.roll = smooth(face.roll, h.roll, dt, 15);
+  face.blink = blinkFrom(f.blink); // まばたきは速いので、なめらかにしない
+}
+
+// 今のポーズ（モーション or 手作り）の上に、顔の向きを足す。首 4割・頭 6割、上体も少しついてくる
+function applyFace() {
+  if (face.w < 0.01) return;
+  const add = (b, share, withPitch = true) => {
+    if (!b) return;
+    faceEuler.set(withPitch ? face.pitch * share * face.w : 0, face.yaw * share * face.w, face.roll * share * face.w);
+    b.quaternion.multiply(faceOffset.setFromEuler(faceEuler));
+  };
+  add(neck, 0.4);
+  add(head, 0.6);
+  add(spine, 0.2, false);
+}
+
 window.homare.onCmd((cmd) => {
   if (typeof cmd.mouth === "number") state.mouthTarget = cmd.mouth;
   if (typeof cmd.emotion === "string") state.emotion = cmd.emotion;
@@ -188,9 +229,16 @@ function animate(now) {
   state.mouth += (state.mouthTarget - state.mouth) * k;
   em.setValue("aa", state.mouth);
 
-  // まばたき（0.15秒）
+  // まばたき: 顔が映っているあいだは自分のまばたきをまねる。それ以外は0.15秒の自動まばたき
+  updateFace(dt);
+  if (face.w > 0.5) {
+    em.setValue("blink", face.blink);
+    blinkT = -1;
+  } else if (blinkT < 0) {
+    em.setValue("blink", 0); // 顔が映らなくなったとき、目を閉じたまま止まらないように
+  }
   blinkIn -= dt;
-  if (blinkIn <= 0 && blinkT < 0) blinkT = 0;
+  if (blinkIn <= 0 && blinkT < 0 && face.w <= 0.5) blinkT = 0;
   if (blinkT >= 0) {
     blinkT += dt;
     const p = blinkT / 0.15;
@@ -212,6 +260,7 @@ function animate(now) {
   const clip = updateAction();
   if (clip) mixer.update(dt);
   else proceduralPose(t);
+  applyFace();
 
   vrm.update(dt);
   renderer.render(scene, camera);
@@ -220,6 +269,10 @@ function animate(now) {
 
 // モーションのファイルが無いときの、手作りの動き
 function proceduralPose(t) {
+  // 前のフレームで足した顔の向きが残らないよう、首まわりを毎回まっすぐに戻してから動かす
+  for (const b of [spine, neck, head]) if (b) b.rotation.set(0, 0, 0);
+  // 顔の動きをまねているあいだは、勝手なきょろきょろを弱める
+  const free = 1 - face.w;
   // アイドル中も棒立ちにならないよう、いくつかの周期の違う揺れを重ねる
   const sway = Math.sin(t * 0.8);
   if (hips) hips.rotation.z = sway * 0.025; // 体重を左右にゆっくり移す
@@ -229,8 +282,8 @@ function proceduralPose(t) {
   }
   if (chest) chest.rotation.y = Math.sin(t * 0.55) * 0.04; // 上体を少しひねる
   if (neck) {
-    neck.rotation.y = Math.sin(t * 0.45) * 0.08 + Math.sin(t * 1.3) * 0.02; // きょろきょろ
-    neck.rotation.z = Math.sin(t * 0.37) * 0.04; // 首をかしげる
+    neck.rotation.y = free * (Math.sin(t * 0.45) * 0.08 + Math.sin(t * 1.3) * 0.02); // きょろきょろ
+    neck.rotation.z = free * Math.sin(t * 0.37) * 0.04; // 首をかしげる
   }
   if (head) head.rotation.x = Math.sin(t * 0.9) * 0.02 + state.mouth * 0.06; // 話すとうなずくように
   const armDown = applyPose(t);

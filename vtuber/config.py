@@ -65,6 +65,7 @@ class AvatarConfig:
     vrm_path: str | None
     width: int
     height: int
+    camera: str | None = None  # 配信モードで顔を読むカメラの名前の一部。None なら最初に見つかったカメラ
 
 
 DEFAULT_AVATAR = AvatarConfig(enabled=False, vrm_path=None, width=360, height=600)
@@ -151,6 +152,7 @@ def _load_avatar(a: dict[str, Any]) -> AvatarConfig:
         vrm_path=str(path) if path else None,
         width=int(a.get("width", d.width)),
         height=int(a.get("height", d.height)),
+        camera=str(a["camera"]) if a.get("camera") else None,
     )
 
 

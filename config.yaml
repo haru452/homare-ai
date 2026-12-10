@@ -29,6 +29,7 @@ avatar:
   vrm_path: C:/Users/haru0/Downloads/homare-nako.vrm   # 再配布禁止のモデルなので git に入れない
   width: 270          # ウィンドウの大きさ（px）
   height: 450
+  camera: null        # 配信モードで顔を読むカメラの名前の一部（例: Pixel）。null = 最初に見つかったカメラ
 look:
   enabled: true        # ときどき自分から画面を見て話しかける
   interval_sec: 60     # 見に行く間隔（秒）

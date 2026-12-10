@@ -96,7 +96,9 @@ def start_avatar(
     popen=subprocess.Popen,
     connect_timeout: float = 20.0,
     on_dead: Callable[[], None] = lambda: None,
+    face: bool = False,
 ) -> tuple[AvatarLink | None, str | None]:
+    """face=True なら、カメラで読んだ顔の動きをアバターにまねさせる（配信モード用）。"""
     if not cfg.enabled:
         return None, None
     if not cfg.vrm_path or not Path(cfg.vrm_path).is_file():
@@ -110,11 +112,16 @@ def start_avatar(
     server = socket.create_server(("127.0.0.1", 0))  # このPCの中だけ。空いているポートを使う
     server.settimeout(connect_timeout)
     port = server.getsockname()[1]
+    args = [str(exe), str(avatar_dir), "--vrm", cfg.vrm_path, "--width", str(cfg.width),
+            "--height", str(cfg.height), "--port", str(port)]
+    if face:
+        args.append("--face")
+        if cfg.camera:
+            args += ["--camera", cfg.camera]
     try:
         log = open(avatar_dir / LOG_NAME, "w", encoding="utf-8")  # 画面側のエラーはここに残る
         proc = popen(
-            [str(exe), str(avatar_dir), "--vrm", cfg.vrm_path, "--width", str(cfg.width),
-             "--height", str(cfg.height), "--port", str(port)],
+            args,
             stdout=log,
             stderr=log,
         )
