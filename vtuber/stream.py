@@ -7,7 +7,9 @@ Ollama は使わないので、VOICEVOX と音声認識だけで動く。
 import queue
 import sys
 import threading
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
@@ -16,6 +18,7 @@ from vtuber.avatar_link import start_avatar
 from vtuber.config import Config
 from vtuber.hotkey import start_mute_hotkey
 from vtuber.player import Player
+from vtuber.stt import load_transcriber
 from vtuber.text import clean_for_speech
 from vtuber.tts import TtsError, Voicevox
 
@@ -33,22 +36,69 @@ def prepare_stream(vv: Voicevox, speaker_id: int) -> list[str]:
     return []
 
 
+@dataclass(frozen=True)
+class Heard:
+    """声から文字になった文の時刻（反応の遅さを段階ごとに測るため）。"""
+
+    arrived_at: float  # 文字になった時刻（clock の値）
+    transcribe_sec: float  # 文字にするのにかかった秒数
+
+
+class TimedTranscriber:
+    """文字起こしにかかった時間を last_sec に残す。"""
+
+    def __init__(self, inner, clock: Callable[[], float] = time.perf_counter):
+        self.inner = inner
+        self.clock = clock
+        self.last_sec = 0.0
+
+    def transcribe(self, audio):
+        start = self.clock()
+        try:
+            return self.inner.transcribe(audio)
+        finally:
+            self.last_sec = self.clock() - start
+
+    def warm_up(self) -> None:
+        self.inner.warm_up()
+
+
+def timing_line(heard: Heard | None, end_silence_sec: float, started: float, synth_sec: float) -> str:
+    if heard is None:  # キーボードで打った文
+        return f"[声づくり {synth_sec:.1f}秒]"
+    queued = started - heard.arrived_at
+    total = end_silence_sec + heard.transcribe_sec + queued + synth_sec
+    return (
+        f"[待ち {end_silence_sec:.1f}秒 / 文字起こし {heard.transcribe_sec:.1f}秒 / "
+        f"順番待ち {queued:.1f}秒 / 声づくり {synth_sec:.1f}秒 → 話し終わりから {total:.1f}秒]"
+    )
+
+
 def stream_loop(
     inbox: queue.Queue,
     synthesize: Callable[[str], bytes],
     play: Callable[[bytes], None],
     log: Callable[[str], None],
+    end_silence_sec: float = 0.0,
+    clock: Callable[[], float] = time.perf_counter,
 ) -> None:
-    """届いた文を1つずつ順番に読み上げる。読み上げ中に届いた文は、終わってから読む。"""
+    """届いた文を1つずつ順番に読み上げる。読み上げ中に届いた文は、終わってから読む。
+
+    inbox の要素: ("text", 文) / ("text", 文, Heard) / ("exit", None)。声が出る直前に、かかった時間を log に出す。
+    """
     while True:
-        kind, text = inbox.get()
+        kind, text, *rest = inbox.get()
         if kind == "exit":
             return
+        heard = rest[0] if rest else None
         text = clean_for_speech(text)
         if not text:
             continue
         try:
-            play(synthesize(text))
+            started = clock()
+            wav = synthesize(text)
+            log(timing_line(heard, end_silence_sec, started, clock() - started))
+            play(wav)
         except Exception as e:  # 1文の失敗では止まらない（VOICEVOXの一時的なエラー、ヘッドホンが抜けた等）
             log(f"[エラー] {e}")
 
@@ -92,17 +142,23 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
         on_level=avatar.set_mouth if avatar is not None else (lambda v: None),
     )
     inbox: queue.Queue = queue.Queue()
+    timed: list[TimedTranscriber] = []  # 音声認識を読み込んだら入る
+
+    def load_timed(voice_cfg):
+        t = TimedTranscriber(load_transcriber(voice_cfg))
+        timed.append(t)
+        return t
 
     def on_text(text: str) -> None:
         log(f"あなた: {text}")
-        inbox.put(("text", text))
+        inbox.put(("text", text, Heard(time.perf_counter(), timed[0].last_sec)))
 
     def on_listener_error(e: Exception) -> None:
         log(f"[音声入力のエラー] {type(e).__name__}: {e}")
 
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
-    listener, reason = build_listener(cfg.voice, lambda: None, on_text, on_error=on_listener_error)
+    listener, reason = build_listener(cfg.voice, lambda: None, on_text, on_error=on_listener_error, load=load_timed)
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
     if listener is not None:
@@ -130,7 +186,13 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
     mute = f"{cfg.voice.mute_hotkey} でミュート、" if listener else ""
     print(f"配信モード: 準備できたよ（{howto}{cfg.character.name}の声で読み上げます。{mute}終わるときは exit）")
     try:
-        stream_loop(inbox, lambda t: vv.synthesize(t, cfg.character.speaker_id), player.play, log)
+        stream_loop(
+            inbox,
+            lambda t: vv.synthesize(t, cfg.character.speaker_id),
+            player.play,
+            log,
+            end_silence_sec=cfg.voice.end_silence_ms / 1000,
+        )
     except KeyboardInterrupt:
         print()
     print("配信モードを終わります。")

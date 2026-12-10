@@ -3,7 +3,7 @@ import queue
 import httpx
 
 from vtuber.config import TtsConfig
-from vtuber.stream import make_toggle_mute, prepare_stream, stream_loop
+from vtuber.stream import Heard, TimedTranscriber, make_toggle_mute, prepare_stream, stream_loop
 from vtuber.tts import TtsError, Voicevox
 
 TTS = TtsConfig(host="http://vv.test", speed_scale=1.1)
@@ -88,3 +88,57 @@ def test_prepare_stream_never_calls_ollama():
     vv = Voicevox(httpx.Client(transport=httpx.MockTransport(handler)), TTS)
     assert prepare_stream(vv, 14) == []
     assert hosts and all(h == "vv.test" for h in hosts)
+
+
+class FakeClock:
+    def __init__(self, now):
+        self.now = now
+
+    def __call__(self):
+        return self.now
+
+
+def test_stream_loop_logs_each_stage_for_spoken_line():
+    clock = FakeClock(10.2)  # 文字になってから 0.2秒 前の文の読み上げを待った
+
+    def synth(t):
+        clock.now += 0.6  # 声づくりに 0.6秒
+        return t.encode()
+
+    inbox: queue.Queue = queue.Queue()
+    inbox.put(("text", "やあ", Heard(arrived_at=10.0, transcribe_sec=0.5)))
+    inbox.put(("exit", None))
+    logs = []
+    stream_loop(inbox, synth, lambda wav: None, logs.append, end_silence_sec=0.7, clock=clock)
+    assert logs == ["[待ち 0.7秒 / 文字起こし 0.5秒 / 順番待ち 0.2秒 / 声づくり 0.6秒 → 話し終わりから 2.0秒]"]
+
+
+def test_stream_loop_logs_only_synthesis_for_typed_line():
+    clock = FakeClock(0.0)
+
+    def synth(t):
+        clock.now += 0.4
+        return t.encode()
+
+    inbox: queue.Queue = queue.Queue()
+    inbox.put(("text", "やあ"))
+    inbox.put(("exit", None))
+    logs = []
+    stream_loop(inbox, synth, lambda wav: None, logs.append, clock=clock)
+    assert logs == ["[声づくり 0.4秒]"]
+
+
+def test_timed_transcriber_records_duration():
+    clock = FakeClock(0.0)
+
+    class Inner:
+        def transcribe(self, audio):
+            clock.now += 0.8
+            return "こんにちは"
+
+        def warm_up(self):
+            pass
+
+    t = TimedTranscriber(Inner(), clock=clock)
+    assert t.transcribe(None) == "こんにちは"
+    assert abs(t.last_sec - 0.8) < 1e-9
