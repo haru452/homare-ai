@@ -22,6 +22,9 @@ from vtuber.stt import load_transcriber
 from vtuber.text import clean_for_speech
 from vtuber.tts import TtsError, Voicevox
 
+# 長くしゃべっても早く読み上げ始めるよう、この長さを超えたら息つぎ（0.25秒の間）で区切る
+SOFT_MAX_MS = 4000
+
 
 def prepare_stream(vv: Voicevox, speaker_id: int) -> list[str]:
     """VOICEVOX が動いているか確かめ、話者を先に読み込む。失敗したら案内メッセージを返す。"""
@@ -42,6 +45,7 @@ class Heard:
 
     arrived_at: float  # 文字になった時刻（clock の値）
     transcribe_sec: float  # 文字にするのにかかった秒数
+    wait_sec: float  # 話し終わりと判断するまで黙って待った秒数
 
 
 class TimedTranscriber:
@@ -63,13 +67,13 @@ class TimedTranscriber:
         self.inner.warm_up()
 
 
-def timing_line(heard: Heard | None, end_silence_sec: float, started: float, synth_sec: float) -> str:
+def timing_line(heard: Heard | None, started: float, synth_sec: float) -> str:
     if heard is None:  # キーボードで打った文
         return f"[声づくり {synth_sec:.1f}秒]"
     queued = started - heard.arrived_at
-    total = end_silence_sec + heard.transcribe_sec + queued + synth_sec
+    total = heard.wait_sec + heard.transcribe_sec + queued + synth_sec
     return (
-        f"[待ち {end_silence_sec:.1f}秒 / 文字起こし {heard.transcribe_sec:.1f}秒 / "
+        f"[待ち {heard.wait_sec:.1f}秒 / 文字起こし {heard.transcribe_sec:.1f}秒 / "
         f"順番待ち {queued:.1f}秒 / 声づくり {synth_sec:.1f}秒 → 話し終わりから {total:.1f}秒]"
     )
 
@@ -79,7 +83,6 @@ def stream_loop(
     synthesize: Callable[[str], bytes],
     play: Callable[[bytes], None],
     log: Callable[[str], None],
-    end_silence_sec: float = 0.0,
     clock: Callable[[], float] = time.perf_counter,
 ) -> None:
     """届いた文を1つずつ順番に読み上げる。読み上げ中に届いた文は、終わってから読む。
@@ -97,7 +100,7 @@ def stream_loop(
         try:
             started = clock()
             wav = synthesize(text)
-            log(timing_line(heard, end_silence_sec, started, clock() - started))
+            log(timing_line(heard, started, clock() - started))
             play(wav)
         except Exception as e:  # 1文の失敗では止まらない（VOICEVOXの一時的なエラー、ヘッドホンが抜けた等）
             log(f"[エラー] {e}")
@@ -151,14 +154,17 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
 
     def on_text(text: str) -> None:
         log(f"あなた: {text}")
-        inbox.put(("text", text, Heard(time.perf_counter(), timed[0].last_sec)))
+        waited = listener.last_end_silence_ms / 1000 if listener is not None else 0.0
+        inbox.put(("text", text, Heard(time.perf_counter(), timed[0].last_sec, waited)))
 
     def on_listener_error(e: Exception) -> None:
         log(f"[音声入力のエラー] {type(e).__name__}: {e}")
 
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
-    listener, reason = build_listener(cfg.voice, lambda: None, on_text, on_error=on_listener_error, load=load_timed)
+    listener, reason = build_listener(
+        cfg.voice, lambda: None, on_text, on_error=on_listener_error, load=load_timed, soft_max_ms=SOFT_MAX_MS
+    )
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
     if listener is not None:
@@ -191,7 +197,6 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
             lambda t: vv.synthesize(t, cfg.character.speaker_id),
             player.play,
             log,
-            end_silence_sec=cfg.voice.end_silence_ms / 1000,
         )
     except KeyboardInterrupt:
         print()

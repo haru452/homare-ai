@@ -52,3 +52,27 @@ def test_reset_discards_recording():
     for _ in range(30):
         events += seg.feed(FRAME, 0.0)
     assert events == []
+
+
+# 長くしゃべり続けたら、息つぎくらいの短い間で区切る（配信モードで早く読み上げ始めるため）
+def test_long_speech_is_cut_at_a_short_pause():
+    # 1.6秒しゃべって 0.26秒（8フレーム）の間 → soft_max 1秒を超えているので区切る
+    events = run([0.9] * 50 + [0.0] * 8, soft_max_ms=1000, soft_silence_ms=250)
+    assert [type(e) for e in events] == [SpeechStarted, Utterance]
+    assert events[1].end_silence_ms == 8 * 32  # 区切るまでに黙っていた長さ
+
+
+def test_short_pause_before_soft_max_does_not_cut():
+    # 0.5秒しゃべって 0.26秒の間 → まだ短いので区切らない
+    events = run([0.9] * 16 + [0.0] * 8, soft_max_ms=1000, soft_silence_ms=250)
+    assert [type(e) for e in events] == [SpeechStarted]
+
+
+def test_short_pause_never_cuts_without_soft_max():
+    events = run([0.9] * 50 + [0.0] * 8)
+    assert [type(e) for e in events] == [SpeechStarted]
+
+
+def test_speech_continues_after_soft_cut():
+    events = run([0.9] * 50 + [0.0] * 8 + [0.9] * 20 + [0.0] * 25, soft_max_ms=1000, soft_silence_ms=250)
+    assert [type(e) for e in events] == [SpeechStarted, Utterance, SpeechStarted, Utterance]
