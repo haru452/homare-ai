@@ -188,3 +188,41 @@ def test_reports_dead_avatar_once():
     link.close()
     assert dead == [1]
 
+
+
+def launch_args(tmp_path, cfg, **kwargs):
+    """start_avatar が Electron に渡す引数を返す（Electron の代わりにソケットへつなぐ）。"""
+    import socket
+
+    received = []
+
+    def popen(args, **kw):
+        received.append(args)
+        port = int(args[args.index("--port") + 1])
+        received.append(socket.create_connection(("127.0.0.1", port)))
+        return FakeProc()
+
+    link, reason = start_avatar(cfg, make_avatar_dir(tmp_path), popen=popen, **kwargs)
+    assert reason is None
+    link.close()
+    received[1].close()
+    return received[0]
+
+
+def test_start_avatar_without_face_has_no_camera_flags(tmp_path):
+    args = launch_args(tmp_path, make_cfg(tmp_path))
+    assert "--face" not in args and "--camera" not in args
+
+
+def test_start_avatar_with_face_passes_camera_name(tmp_path):
+    from dataclasses import replace
+
+    cfg = replace(make_cfg(tmp_path), camera="Pixel")
+    args = launch_args(tmp_path, cfg, face=True)
+    assert "--face" in args
+    assert args[args.index("--camera") + 1] == "Pixel"
+
+
+def test_start_avatar_with_face_and_any_camera(tmp_path):
+    args = launch_args(tmp_path, make_cfg(tmp_path), face=True)
+    assert "--face" in args and "--camera" not in args

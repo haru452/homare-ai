@@ -1,7 +1,7 @@
 // ほまれのデスクトップアバター: 透明・最前面・クリック素通しのウィンドウを右下に出す。
 // Python 本体と 127.0.0.1 の TCP でつながり、JSON を1行ずつ受け取って画面（renderer）に渡す。
 // （Windows の Electron は標準入力を読めないため TCP を使う）
-const { app, BrowserWindow, screen, ipcMain } = require("electron");
+const { app, BrowserWindow, screen, ipcMain, session } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const net = require("net");
@@ -17,9 +17,18 @@ const vrmPath = arg("vrm");
 const W = parseInt(arg("width", "360"), 10);
 const H = parseInt(arg("height", "600"), 10);
 const PORT = parseInt(arg("port", "0"), 10);
+const FACE = process.argv.includes("--face"); // 配信モードのときだけ、カメラで顔の動きをまねる
+const CAMERA = arg("camera", null);
+const FACE_FILES = {
+  wasm: path.join(__dirname, "node_modules", "@mediapipe", "tasks-vision", "wasm", "vision_wasm_internal.wasm"),
+  model: path.join(__dirname, "models", "face_landmarker.task"),
+};
 const TICK_MS = 16;
 
 app.whenReady().then(() => {
+  // カメラは顔の読み取りを頼まれたときだけ許す（それ以外の許可はすべて断る）
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(FACE && permission === "media"));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => FACE && permission === "media");
   const area = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
     width: W,
@@ -93,6 +102,16 @@ app.whenReady().then(() => {
       return null;
     }
   });
+  ipcMain.handle("face-options", () => ({ enabled: FACE, camera: CAMERA }));
+  ipcMain.handle("read-face-file", async (_e, name) => {
+    if (!FACE || !(name in FACE_FILES)) return null;
+    try {
+      return await fs.promises.readFile(FACE_FILES[name]);
+    } catch {
+      return null;
+    }
+  });
+  ipcMain.on("log", (_e, message) => process.stderr.write(`[avatar] ${message}\n`));
   // VRM を表示できなかったら、見えない窓を残さずに終わる（理由は avatar.log に残る）
   ipcMain.on("fatal", (_event, message) => {
     process.stderr.write(`[avatar] 表示できませんでした: ${message}\n`);

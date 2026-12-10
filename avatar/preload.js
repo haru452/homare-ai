@@ -8,4 +8,7 @@ contextBridge.exposeInMainWorld("homare", {
   setHover: (over) => ipcRenderer.send("hover", over),
   dragStart: () => ipcRenderer.send("drag-start"),
   dragEnd: () => ipcRenderer.send("drag-end"),
+  faceOptions: () => ipcRenderer.invoke("face-options"),
+  readFaceFile: (name) => ipcRenderer.invoke("read-face-file", name),
+  log: (message) => ipcRenderer.send("log", String(message)),
 });
