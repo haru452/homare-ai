@@ -28,6 +28,7 @@ class Listener:
         self.on_error = on_error
         self._muted = False
         self.alive = True
+        self.last_end_silence_ms = 0  # 直前の発話で、話し終わりと判断するまで黙っていた長さ
 
     @property
     def muted(self) -> bool:
@@ -53,6 +54,7 @@ class Listener:
                     if isinstance(event, SpeechStarted):
                         self.on_speech_start()
                     elif isinstance(event, Utterance):
+                        self.last_end_silence_ms = event.end_silence_ms
                         self._handle_utterance(event.audio)
         except Exception as e:  # マイクが抜けた等。黙って止まらず知らせる
             self.alive = False

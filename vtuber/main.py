@@ -91,8 +91,12 @@ def build_listener(
     make_frames: Callable[[], Iterator[np.ndarray]] = mic_frames,
     on_error: Callable[[Exception], None] = lambda e: None,
     load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
+    soft_max_ms: int | None = None,
 ) -> tuple[Listener | None, str | None]:
-    """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。"""
+    """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。
+
+    soft_max_ms: これより長くしゃべり続けたら、息つぎの短い間でも区切る（配信モード用）。
+    """
     if not cfg.enabled:
         return None, None
     try:
@@ -108,7 +112,9 @@ def build_listener(
     listener = Listener(
         frames=itertools.chain([first], frames),
         vad_prob=SileroVad().prob,
-        segmenter=Segmenter(min_speech_ms=cfg.min_speech_ms, end_silence_ms=cfg.end_silence_ms),
+        segmenter=Segmenter(
+            min_speech_ms=cfg.min_speech_ms, end_silence_ms=cfg.end_silence_ms, soft_max_ms=soft_max_ms
+        ),
         transcribe=transcriber.transcribe,
         on_speech_start=on_speech_start,
         on_text=on_text,

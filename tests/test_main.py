@@ -120,3 +120,26 @@ def test_build_listener_falls_back_when_model_fails():
 def test_build_listener_ok():
     listener, reason = build_listener(VOICE_ON, noop, noop, make_frames=ok_frames, load=lambda c: FakeTranscriber())
     assert listener is not None and reason is None
+
+
+def test_build_listener_passes_soft_cut_to_segmenter():
+    listener, reason = build_listener(
+        VOICE_ON, noop, noop, make_frames=ok_frames, load=lambda c: FakeTranscriber(), soft_max_ms=4000
+    )
+    assert reason is None
+    assert listener.segmenter.soft_max_frames is not None
+
+
+def test_listener_remembers_how_long_it_waited():
+    import numpy as np
+
+    from vtuber.listener import Listener
+    from vtuber.segmenter import Segmenter
+
+    frames = [np.zeros(512, np.float32)] * 45
+    probs = iter([0.9] * 15 + [0.0] * 30)
+    got = []
+    listener = Listener(frames, lambda f: next(probs), Segmenter(300, 700), lambda a: "やあ", noop, got.append)
+    listener.run()
+    assert got == ["やあ"]
+    assert listener.last_end_silence_ms == 22 * 32

@@ -106,10 +106,10 @@ def test_stream_loop_logs_each_stage_for_spoken_line():
         return t.encode()
 
     inbox: queue.Queue = queue.Queue()
-    inbox.put(("text", "やあ", Heard(arrived_at=10.0, transcribe_sec=0.5)))
+    inbox.put(("text", "やあ", Heard(arrived_at=10.0, transcribe_sec=0.5, wait_sec=0.7)))
     inbox.put(("exit", None))
     logs = []
-    stream_loop(inbox, synth, lambda wav: None, logs.append, end_silence_sec=0.7, clock=clock)
+    stream_loop(inbox, synth, lambda wav: None, logs.append, clock=clock)
     assert logs == ["[待ち 0.7秒 / 文字起こし 0.5秒 / 順番待ち 0.2秒 / 声づくり 0.6秒 → 話し終わりから 2.0秒]"]
 
 
