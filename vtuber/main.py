@@ -120,6 +120,7 @@ def build_listener(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--stream", action="store_true", help="配信モード: 話した言葉をキャラの声で読み上げる")
     args = parser.parse_args()
 
     try:
@@ -127,6 +128,11 @@ def main() -> None:
     except ValueError as e:
         print(e)
         sys.exit(1)
+    if args.stream:
+        from vtuber.stream import run_stream
+
+        run_stream(cfg, ROOT / "avatar")
+        return
     name = cfg.character.name
     client = httpx.Client()
     vv = Voicevox(client, cfg.tts)
