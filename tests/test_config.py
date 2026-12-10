@@ -122,3 +122,18 @@ def test_load_config_turns_localhost_into_ipv4(tmp_path):
     cfg = load_config(path)
     assert cfg.llm.host == "http://127.0.0.1:11434"
     assert cfg.tts.host == "http://127.0.0.1:50021"
+
+
+def test_load_config_reads_vrc_section(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(ROOT_CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
+    vrc = load_config(path).vrc
+    assert (vrc.output_device, vrc.monitor) == ("CABLE Input", True)
+
+
+def test_load_config_without_vrc_section(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").split("vrc:")[0]
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    vrc = load_config(path).vrc
+    assert (vrc.output_device, vrc.monitor) == ("CABLE Input", True)

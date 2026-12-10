@@ -21,6 +21,7 @@ from vtuber.player import Player
 from vtuber.stt import load_transcriber
 from vtuber.text import clean_for_speech
 from vtuber.tts import TtsError, Voicevox
+from vtuber.vrc import VB_CABLE_HELP, play_on_all, query_output_device
 
 # 長くしゃべっても早く読み上げ始めるよう、この長さを超えたら息つぎ（0.25秒の間）で区切る
 SOFT_MAX_MS = 4000
@@ -117,7 +118,8 @@ def make_toggle_mute(listener, log: Callable[[str], None]) -> Callable[[], None]
     return toggle
 
 
-def run_stream(cfg: Config, avatar_dir: Path) -> None:
+def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
+    """vrc=True なら、アバターを出さず、声を仮想ケーブル（VRChat のマイク）に流す。"""
     from vtuber.main import build_listener  # main が stream を読み込むので、循環を避けてここで読む
 
     def log(line: str) -> None:
@@ -130,20 +132,33 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
             print(p)
         sys.exit(1)
 
-    print("配信モード: 準備中...")
-    avatar, avatar_reason = start_avatar(
-        cfg.avatar,
-        avatar_dir,
-        on_dead=lambda: log("[アバターが止まりました。理由は avatar/avatar.log にあります]"),
-        face=True,
-    )
-    if avatar_reason:
-        print(f"{avatar_reason}（アバター無しで続けます）")
-    player = Player(
-        cfg.audio.output_device,
-        on_underflow=lambda n: log(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]"),
-        on_level=avatar.set_mouth if avatar is not None else (lambda v: None),
-    )
+    mode = "VRChatモード" if vrc else "配信モード"
+    on_underflow = lambda n: log(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]")  # noqa: E731
+    print(f"{mode}: 準備中...")
+    if vrc:
+        cable = query_output_device(cfg.vrc.output_device)
+        if cable is None:
+            print(VB_CABLE_HELP.format(name=cfg.vrc.output_device))
+            sys.exit(1)
+        avatar = None
+        outputs = [Player(cable, on_underflow=on_underflow)]
+        if cfg.vrc.monitor:
+            outputs.append(Player(cfg.audio.output_device, on_underflow=on_underflow))
+        play = play_on_all([p.play for p in outputs])
+    else:
+        avatar, avatar_reason = start_avatar(
+            cfg.avatar,
+            avatar_dir,
+            on_dead=lambda: log("[アバターが止まりました。理由は avatar/avatar.log にあります]"),
+            face=True,
+        )
+        if avatar_reason:
+            print(f"{avatar_reason}（アバター無しで続けます）")
+        play = Player(
+            cfg.audio.output_device,
+            on_underflow=on_underflow,
+            on_level=avatar.set_mouth if avatar is not None else (lambda v: None),
+        ).play
     inbox: queue.Queue = queue.Queue()
     timed: list[TimedTranscriber] = []  # 音声認識を読み込んだら入る
 
@@ -190,16 +205,16 @@ def run_stream(cfg: Config, avatar_dir: Path) -> None:
 
     howto = "話すか文字を入力すると" if listener else "文字を入力すると"
     mute = f"{cfg.voice.mute_hotkey} でミュート、" if listener else ""
-    print(f"配信モード: 準備できたよ（{howto}{cfg.character.name}の声で読み上げます。{mute}終わるときは exit）")
+    print(f"{mode}: 準備できたよ（{howto}{cfg.character.name}の声で読み上げます。{mute}終わるときは exit）")
     try:
         stream_loop(
             inbox,
             lambda t: vv.synthesize(t, cfg.character.speaker_id),
-            player.play,
+            play,
             log,
         )
     except KeyboardInterrupt:
         print()
-    print("配信モードを終わります。")
+    print(f"{mode}を終わります。")
     if avatar is not None:
         avatar.close()

@@ -34,3 +34,6 @@ look:
   enabled: true        # ときどき自分から画面を見て話しかける
   interval_sec: 60     # 見に行く間隔（秒）
   quiet_after_sec: 20  # 最後のやりとりからこの秒数は話しかけない
+vrc:
+  output_device: CABLE Input   # VRChatのマイクにつなぐ仮想ケーブル（VB-CABLE）の出力先の名前の一部
+  monitor: true                # 自分のヘッドホンにも同じ声を流す

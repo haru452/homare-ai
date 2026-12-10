@@ -127,6 +127,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--stream", action="store_true", help="配信モード: 話した言葉をキャラの声で読み上げる")
+    parser.add_argument("--vrc", action="store_true", help="VRChatモード: アバター無しで、声を仮想ケーブルに流す")
     args = parser.parse_args()
 
     try:
@@ -134,10 +135,10 @@ def main() -> None:
     except ValueError as e:
         print(e)
         sys.exit(1)
-    if args.stream:
+    if args.stream or args.vrc:
         from vtuber.stream import run_stream
 
-        run_stream(cfg, ROOT / "avatar")
+        run_stream(cfg, ROOT / "avatar", vrc=args.vrc)
         return
     name = cfg.character.name
     client = httpx.Client()
