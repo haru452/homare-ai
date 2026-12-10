@@ -87,7 +87,7 @@ def test_load_config_reads_avatar_section(tmp_path):
     shutil.copy(ROOT_CONFIG, path)
     a = load_config(path).avatar
     assert a.enabled is True
-    assert a.vrm_path.endswith("homare-nako.vrm")
+    assert a.vrm_path == str(tmp_path / "avatar" / "vrm" / "model.vrm")
     assert (a.width, a.height) == (270, 450)
     assert a.camera is None
 
@@ -137,3 +137,10 @@ def test_load_config_without_vrc_section(tmp_path):
     path.write_text(text, encoding="utf-8")
     vrc = load_config(path).vrc
     assert (vrc.output_device, vrc.monitor) == ("CABLE Input", True)
+
+
+def test_avatar_vrm_path_absolute_is_kept(tmp_path):
+    path = tmp_path / "config.yaml"
+    text = ROOT_CONFIG.read_text(encoding="utf-8").replace("avatar/vrm/model.vrm", "D:/models/a.vrm")
+    path.write_text(text, encoding="utf-8")
+    assert load_config(path).avatar.vrm_path == str(Path("D:/models/a.vrm"))

@@ -145,7 +145,7 @@ def load_config(path: Path) -> Config:
         audio=AudioConfig(output_device=_get(data, "audio.output_device")),
         unity=UnityConfig(log_path=(data.get("unity") or {}).get("log_path")),
         voice=_load_voice(data.get("voice") or {}),
-        avatar=_load_avatar(data.get("avatar") or {}),
+        avatar=_load_avatar(data.get("avatar") or {}, Path(path).parent),
         look=_load_look(data.get("look") or {}),
         vrc=_load_vrc(data.get("vrc") or {}),
     )
@@ -168,12 +168,13 @@ def _load_look(v: dict[str, Any]) -> LookConfig:
     )
 
 
-def _load_avatar(a: dict[str, Any]) -> AvatarConfig:
+def _load_avatar(a: dict[str, Any], base: Path) -> AvatarConfig:
+    """vrm_path が相対パスなら、config.yaml のあるフォルダから数える。"""
     d = DEFAULT_AVATAR
     path = a.get("vrm_path", d.vrm_path)
     return AvatarConfig(
         enabled=bool(a.get("enabled", d.enabled)),
-        vrm_path=str(path) if path else None,
+        vrm_path=str(base / path) if path else None,
         width=int(a.get("width", d.width)),
         height=int(a.get("height", d.height)),
         camera=str(a["camera"]) if a.get("camera") else None,
