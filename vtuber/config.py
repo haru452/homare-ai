@@ -82,6 +82,15 @@ DEFAULT_LOOK = LookConfig(enabled=False, interval_sec=60, quiet_after_sec=20)
 
 
 @dataclass(frozen=True)
+class VrcConfig:
+    output_device: str  # VRChat のマイクにつなぐ仮想ケーブルの名前の一部
+    monitor: bool  # 自分のヘッドホンにも同じ声を流すか
+
+
+DEFAULT_VRC = VrcConfig(output_device="CABLE Input", monitor=True)
+
+
+@dataclass(frozen=True)
 class Config:
     character: CharacterConfig
     llm: LlmConfig
@@ -91,6 +100,7 @@ class Config:
     voice: VoiceConfig = DEFAULT_VOICE
     avatar: AvatarConfig = DEFAULT_AVATAR
     look: LookConfig = DEFAULT_LOOK
+    vrc: VrcConfig = DEFAULT_VRC
 
 
 def _ipv4_localhost(url: str) -> str:
@@ -137,6 +147,15 @@ def load_config(path: Path) -> Config:
         voice=_load_voice(data.get("voice") or {}),
         avatar=_load_avatar(data.get("avatar") or {}),
         look=_load_look(data.get("look") or {}),
+        vrc=_load_vrc(data.get("vrc") or {}),
+    )
+
+
+def _load_vrc(v: dict[str, Any]) -> VrcConfig:
+    d = DEFAULT_VRC
+    return VrcConfig(
+        output_device=str(v.get("output_device") or d.output_device),
+        monitor=bool(v.get("monitor", d.monitor)),
     )
 
 
