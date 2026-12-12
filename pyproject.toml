@@ -10,6 +10,7 @@ dependencies = [
     "faster-whisper",
     "pynput",
     "mss",
+    "cryptography",  # スマホのマイク用の自己署名証明書を作る
     "nvidia-cublas-cu12",
     "nvidia-cudnn-cu12>=9,<10",
 ]

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ほまれ マイク</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 24px; background: #111; color: #eee;
+         display: flex; flex-direction: column; align-items: center; gap: 20px; min-height: 100vh; box-sizing: border-box; }
+  h1 { font-size: 20px; margin: 8px 0 0; }
+  #btn { width: 200px; height: 200px; border-radius: 50%; border: none; font-size: 22px; font-weight: bold;
+         background: #2a6; color: #fff; }
+  #btn.on { background: #c33; }
+  #status { font-size: 16px; text-align: center; min-height: 3em; }
+  #meter { width: 80%; height: 12px; background: #333; border-radius: 6px; overflow: hidden; }
+  #level { height: 100%; width: 0; background: #4c8; transition: width 0.05s; }
+  small { color: #999; text-align: center; line-height: 1.6; }
+</style>
+</head>
+<body>
+<h1>ほまれ マイク</h1>
+<button id="btn">話す</button>
+<div id="meter"><div id="level"></div></div>
+<div id="status">ボタンを押すとマイクがオンになります</div>
+<small>このページを開いたまま、画面をつけておいてください。<br>
+画面が消えたり別のアプリに切り替えると、音が止まります。</small>
+
+<script>
+const btn = document.getElementById("btn");
+const statusEl = document.getElementById("status");
+const levelEl = document.getElementById("level");
+const token = new URLSearchParams(location.search).get("k") || "";
+let ctx = null, stream = null, ws = null, node = null, wakeLock = null, wanted = false, retryTimer = null;
+
+function setStatus(t) { statusEl.textContent = t; }
+
+function connect() {
+  ws = new WebSocket(`wss://${location.host}/ws?k=${encodeURIComponent(token)}`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => setStatus("PCにつながっています。話しかけてください");
+  ws.onclose = () => {
+    if (!wanted) return;
+    setStatus("PCとの接続が切れました。つなぎ直しています…");
+    retryTimer = setTimeout(connect, 1500);
+  };
+}
+
+async function start() {
+  if (!window.isSecureContext || !navigator.mediaDevices) {
+    setStatus("このページは https で開いてください（マイクが使えません）");
+    return;
+  }
+  wanted = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+  } catch (e) {
+    wanted = false;
+    setStatus("マイクを使う許可がありません: " + e.message);
+    return;
+  }
+  ctx = new AudioContext();
+  await ctx.audioWorklet.addModule("/worklet.js");
+  const src = ctx.createMediaStreamSource(stream);
+  node = new AudioWorkletNode(ctx, "downsampler");
+  node.port.onmessage = (ev) => {
+    const pcm = new Int16Array(ev.data);
+    let peak = 0;
+    for (let i = 0; i < pcm.length; i += 8) peak = Math.max(peak, Math.abs(pcm[i]));
+    levelEl.style.width = Math.min(100, (peak / 32768) * 300) + "%";
+    if (ws && ws.readyState === WebSocket.OPEN && ws.bufferedAmount < 64000) ws.send(ev.data);
+  };
+  src.connect(node);
+  connect();
+  try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+  btn.textContent = "止める";
+  btn.classList.add("on");
+}
+
+function stop() {
+  wanted = false;
+  clearTimeout(retryTimer);
+  if (ws) ws.close();
+  if (node) node.disconnect();
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  if (ctx) ctx.close();
+  if (wakeLock) wakeLock.release().catch(() => {});
+  ws = node = stream = ctx = wakeLock = null;
+  levelEl.style.width = "0";
+  btn.textContent = "話す";
+  btn.classList.remove("on");
+  setStatus("マイクはオフです");
+}
+
+btn.onclick = () => (wanted ? stop() : start());
+document.addEventListener("visibilitychange", async () => {
+  if (wanted && document.visibilityState === "visible") {
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+});
+</script>
+</body>
+</html>

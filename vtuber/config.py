@@ -47,6 +47,8 @@ class VoiceConfig:
     end_silence_ms: int
     min_speech_ms: int
     mute_hotkey: str
+    mic: str = "pc"  # "pc" = PCのマイク、"phone" = スマホのブラウザをマイクにする
+    phone_port: int = 8443
 
 
 DEFAULT_VOICE = VoiceConfig(
@@ -190,4 +192,13 @@ def _load_voice(v: dict[str, Any]) -> VoiceConfig:
         end_silence_ms=int(v.get("end_silence_ms", d.end_silence_ms)),
         min_speech_ms=int(v.get("min_speech_ms", d.min_speech_ms)),
         mute_hotkey=str(v.get("mute_hotkey", d.mute_hotkey)),
+        mic=_mic_kind(v.get("mic", d.mic)),
+        phone_port=int(v.get("phone_port", d.phone_port)),
     )
+
+
+def _mic_kind(value: Any) -> str:
+    kind = str(value or "pc").lower()
+    if kind not in ("pc", "phone"):
+        raise ValueError(f"config.yaml の voice.mic は pc か phone にしてください（今: {value}）")
+    return kind

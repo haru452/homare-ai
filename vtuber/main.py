@@ -84,11 +84,20 @@ def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
     return problems
 
 
+def frame_source(cfg: VoiceConfig) -> Callable[[], Iterator[np.ndarray]]:
+    """voice.mic の設定に合わせて、音の取り出し口（PCのマイクかスマホ）を選ぶ。"""
+    if cfg.mic == "phone":
+        from vtuber.phone_mic import phone_frames
+
+        return lambda: phone_frames(cfg.phone_port, ROOT / "certs")
+    return mic_frames
+
+
 def build_listener(
     cfg: VoiceConfig,
     on_speech_start: Callable[[], None],
     on_text: Callable[[str], None],
-    make_frames: Callable[[], Iterator[np.ndarray]] = mic_frames,
+    make_frames: Callable[[], Iterator[np.ndarray]] | None = None,
     on_error: Callable[[Exception], None] = lambda e: None,
     load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
     soft_max_ms: int | None = None,
@@ -99,9 +108,11 @@ def build_listener(
     """
     if not cfg.enabled:
         return None, None
+    if make_frames is None:
+        make_frames = frame_source(cfg)
     try:
         frames = make_frames()
-        first = next(frames)  # ここでマイクが開く
+        first = next(frames)  # ここでマイクが開く（スマホなら受け口のサーバーが立つ）
     except Exception as e:
         return None, f"マイクを開けませんでした: {e}"
     try:
