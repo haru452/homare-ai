@@ -314,3 +314,41 @@ def test_fingerprint_is_kept_only_after_success(tmp_path):
     assert list(env.assistant.look_spontaneously()) == []
     env.assistant.capture = good_capture
     assert list(env.assistant.look_spontaneously()) == ["お、Unity開いてるね。"]  # 失敗した画面はまだ見ていない扱い
+
+
+class SeeEnv(Env):
+    """雑談の返事を決められる Env。2回目からは「やっほー。」。"""
+
+    def __init__(self, tmp_path, first_reply):
+        super().__init__(tmp_path)
+        replies = [first_reply]
+
+        def llm(request):
+            body = json.loads(request.content)
+            self.llm_requests.append(body)
+            text = replies.pop(0) if replies else "やっほー。"
+            return httpx.Response(200, text=json.dumps({"message": {"content": text}, "done": True}) + "\n")
+
+        self.assistant.brain.client = httpx.Client(transport=httpx.MockTransport(llm))
+        self.assistant.capture = lambda: b"PNG"
+
+
+def test_chat_reply_asking_to_see_looks_at_screen(tmp_path):
+    env = SeeEnv(tmp_path, "えっ、見せて！何が表示されてるの？")
+    out = list(env.assistant.respond("ねえ、すごいのできた"))
+    assert out == ["どれどれ。", "やっほー。"]  # 「見せて」は言わずに画面を見て答える
+    assert env.llm_requests[-1]["messages"][-1]["images"] == [base64.b64encode(b"PNG").decode()]
+    history = env.assistant.brain.history
+    assert [m["content"] for m in history] == ["ねえ、すごいのできた", "やっほー。"]
+
+
+def test_chat_reply_without_asking_stays_chat(tmp_path):
+    env = SeeEnv(tmp_path, "すごいね！おめでとう。")
+    assert list(env.assistant.respond("ねえ、すごいのできた")) == ["すごいね！", "おめでとう。"]
+    assert len(env.llm_requests) == 1
+
+
+def test_chat_reply_asking_to_see_without_capture_is_said(tmp_path):
+    env = SeeEnv(tmp_path, "見せて！")
+    env.assistant.capture = None
+    assert list(env.assistant.respond("すごいのできた")) == ["見せて！"]

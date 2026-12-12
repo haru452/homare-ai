@@ -264,3 +264,9 @@ def test_user_name_is_used_when_set():
 
     p = build_system_prompt(dataclasses.replace(CHARACTER, user_name="はる"))
     assert "「はる」と呼び" in p and "「きみ」" not in p
+
+
+def test_english_rules_only_in_english_mode():
+    assert "英語モード" not in build_system_prompt(CHARACTER)
+    p = build_system_prompt(CHARACTER, english_name="Homare")
+    assert "必ず英語" in p and "Homare" in p and "look up" in p

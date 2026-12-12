@@ -118,9 +118,10 @@ def make_toggle_mute(listener, log: Callable[[str], None]) -> Callable[[], None]
     return toggle
 
 
-def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
+def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False, language: str = "ja") -> None:
     """vrc=True なら、アバターを出さず、声を仮想ケーブル（VRChat のマイク）に流す。"""
-    from vtuber.main import build_listener  # main が stream を読み込むので、循環を避けてここで読む
+    from vtuber.main import build_listener, english_voice  # main が stream を読み込むので、循環を避けてここで読む
+    from vtuber.voices import Voices
 
     def log(line: str) -> None:
         print(line, flush=True)
@@ -132,6 +133,10 @@ def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
             print(p)
         sys.exit(1)
 
+    english = english_voice(cfg, language)
+    voices = Voices(
+        lambda t: vv.synthesize(t, cfg.character.speaker_id), english.synthesize if english is not None else None
+    )
     mode = "VRChatモード" if vrc else "配信モード"
     on_underflow = lambda n: log(f"[音の送り出しが {n} 回遅れました（PC側の途切れ）]")  # noqa: E731
     print(f"{mode}: 準備中...")
@@ -163,7 +168,7 @@ def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
     timed: list[TimedTranscriber] = []  # 音声認識を読み込んだら入る
 
     def load_timed(voice_cfg):
-        t = TimedTranscriber(load_transcriber(voice_cfg))
+        t = TimedTranscriber(load_transcriber(voice_cfg, language=language))
         timed.append(t)
         return t
 
@@ -209,7 +214,7 @@ def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
     try:
         stream_loop(
             inbox,
-            lambda t: vv.synthesize(t, cfg.character.speaker_id),
+            voices,  # 英語モードなら英語の声で読む
             play,
             log,
         )

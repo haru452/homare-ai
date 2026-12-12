@@ -1,3 +1,4 @@
+language: ja           # 起動したときの言葉。ja = 日本語、en = 英語（起動のときの --lang のほうが優先）
 character:
   name: ほまれ
   speaker_id: 14       # VOICEVOX:冥鳴ひまり（ノーマル）。利用時はクレジット表記が必要
@@ -39,6 +40,11 @@ look:
   enabled: true        # ときどき自分から画面を見て話しかける
   interval_sec: 60     # 見に行く間隔（秒）
   quiet_after_sec: 20  # 最後のやりとりからこの秒数は話しかけない
+english:               # 英語モード（--lang en）のときの設定
+  name: Homare         # 英語のときの名前
+  voice: af_heart      # 英語の声（Kokoro の話者。af_bella・af_nicole・af_sky なども選べる）
+  speed: 1.0           # 英語の話す速さ
+  model_dir: models/kokoro   # 英語の声のモデルを置く場所。git には入れない
 vrc:
   output_device: CABLE Input   # VRChatのマイクにつなぐ仮想ケーブル（VB-CABLE）の出力先の名前の一部
   monitor: true                # 自分のヘッドホンにも同じ声を流す
