@@ -143,3 +143,14 @@ def test_listener_remembers_how_long_it_waited():
     listener.run()
     assert got == ["やあ"]
     assert listener.last_end_silence_ms == 22 * 32
+
+
+def test_mic_open_error_explains_phone_and_pc_cases():
+    from dataclasses import replace
+
+    from vtuber.main import mic_open_error
+
+    phone = replace(VOICE_ON, mic="phone")
+    assert "pip install -e ." in mic_open_error(phone, ModuleNotFoundError("No module named 'cryptography'"))
+    assert "voice.phone_port" in mic_open_error(phone, OSError("address already in use"))
+    assert "voice.mic を phone" in mic_open_error(VOICE_ON, RuntimeError("no device"))

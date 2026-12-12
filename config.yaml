@@ -24,6 +24,8 @@ voice:
   end_silence_ms: 700         # この長さ黙ったら話し終わり
   min_speech_ms: 300          # これより短い音は無視（打鍵音・咳）
   mute_hotkey: alt+v
+  mic: pc                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
+  phone_port: 8443            # mic: phone のとき、スマホが開くポート
 avatar:
   enabled: true
   vrm_path: avatar/vrm/model.vrm   # 自分のVRMを置く場所（config.yaml から見た場所。絶対パスも可）。VRMは git に入れない

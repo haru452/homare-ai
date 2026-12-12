@@ -144,3 +144,21 @@ def test_avatar_vrm_path_absolute_is_kept(tmp_path):
     text = ROOT_CONFIG.read_text(encoding="utf-8").replace("avatar/vrm/model.vrm", "D:/models/a.vrm")
     path.write_text(text, encoding="utf-8")
     assert load_config(path).avatar.vrm_path == str(Path("D:/models/a.vrm"))
+
+
+def test_voice_mic_defaults_to_pc_and_accepts_phone(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8")
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    cfg = load_config(path)
+    assert cfg.voice.mic == "pc"
+    assert cfg.voice.phone_port == 8443
+    path.write_text(text.replace("mic: pc", "mic: phone"), encoding="utf-8")
+    assert load_config(path).voice.mic == "phone"
+
+
+def test_voice_mic_rejects_unknown_value(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text(ROOT_CONFIG.read_text(encoding="utf-8").replace("mic: pc", "mic: tablet"), encoding="utf-8")
+    with pytest.raises(ValueError, match="voice.mic"):
+        load_config(path)
