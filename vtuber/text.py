@@ -48,3 +48,14 @@ def clean_for_speech(text: str) -> str:
         and unicodedata.category(ch) != "So"
     ]
     return "".join(kept).strip()
+
+
+# 「〇〇」「XX」のような伏せ字。モデルがたまに中身を埋めずに言うので、読む前に「それ」に置き換える。
+# 「2000年」「100fps」の 00 は数字の一部なので触らない
+_PLACEHOLDER = re.compile(
+    r"(?<![0-9０-９A-Za-zＡ-Ｚａ-ｚ])(〇{2,}|○{2,}|◯{2,}|●{2,}|×{2,}|ＸＸ+|XX+|００+)(?![0-9０-９A-Za-zＡ-Ｚａ-ｚ])"
+)
+
+
+def fill_placeholders(text: str) -> str:
+    return _PLACEHOLDER.sub("それ", text)

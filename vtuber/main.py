@@ -32,6 +32,8 @@ from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
+from vtuber.wake import voice_callbacks
+from vtuber.touch import TouchReactor
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
@@ -84,14 +86,50 @@ def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
     return problems
 
 
+def frame_source(cfg: VoiceConfig) -> Callable[[], Iterator[np.ndarray]]:
+    """voice.mic の設定に合わせて、音の取り出し口（PCのマイクかスマホ）を選ぶ。"""
+    if cfg.mic == "phone":
+        from vtuber.phone_mic import phone_frames
+
+        return lambda: phone_frames(cfg.phone_port, ROOT / "certs")
+    return mic_frames
+
+
+ECHO_TAIL_SEC = 0.8  # 話し終わってからも少し聞き流す（部屋の響きや、スマホから届く音の遅れのぶん）
+
+
+def own_voice_guard(cfg: VoiceConfig, player) -> Callable[[], bool]:
+    """ほまれが話している間と直後は聞き流す。スピーカーの声をマイクが拾って、自分に返事しないように。"""
+    if cfg.listen_while_speaking:
+        return lambda: False
+    return lambda: player.speaking(ECHO_TAIL_SEC)
+
+
+def mic_open_error(cfg: VoiceConfig, e: Exception) -> str:
+    """マイクを開けなかった理由を、次にやることと一緒に返す。"""
+    if cfg.mic == "phone":
+        if isinstance(e, ModuleNotFoundError):
+            hint = "証明書を作る部品がありません。.venv/Scripts/python -m pip install -e . を実行してください"
+        elif isinstance(e, OSError) and (getattr(e, "winerror", None) in (10048, 10013) or "in use" in str(e)):
+            hint = f"ポート {cfg.phone_port} が使われています。config.yaml の voice.phone_port を別の番号にしてください"
+        else:
+            hint = str(e)
+        return f"スマホのマイクの受け口を準備できませんでした: {hint}"
+    return (
+        f"PCのマイクを開けませんでした: {e}\n"
+        "  Windows の既定のマイクが無いようです。スマホをマイクにするなら、config.yaml の voice.mic を phone にしてください"
+    )
+
+
 def build_listener(
     cfg: VoiceConfig,
     on_speech_start: Callable[[], None],
     on_text: Callable[[str], None],
-    make_frames: Callable[[], Iterator[np.ndarray]] = mic_frames,
+    make_frames: Callable[[], Iterator[np.ndarray]] | None = None,
     on_error: Callable[[Exception], None] = lambda e: None,
     load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
     soft_max_ms: int | None = None,
+    deaf: Callable[[], bool] = lambda: False,
 ) -> tuple[Listener | None, str | None]:
     """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。
 
@@ -99,11 +137,13 @@ def build_listener(
     """
     if not cfg.enabled:
         return None, None
+    if make_frames is None:
+        make_frames = frame_source(cfg)
     try:
         frames = make_frames()
-        first = next(frames)  # ここでマイクが開く
+        first = next(frames)  # ここでマイクが開く（スマホなら受け口のサーバーが立つ）
     except Exception as e:
-        return None, f"マイクを開けませんでした: {e}"
+        return None, mic_open_error(cfg, e)
     try:
         transcriber = load(cfg)
         transcriber.warm_up()
@@ -119,6 +159,7 @@ def build_listener(
         on_speech_start=on_speech_start,
         on_text=on_text,
         on_error=on_error,
+        deaf=deaf,
     )
     return listener, None
 
@@ -156,10 +197,13 @@ def main() -> None:
         for p in problems:
             print(p)
         sys.exit(1)
+    inbox: queue.Queue = queue.Queue()  # 声・キーボード・タイマー・アバターから来ること（先に作る）
+    touch = TouchReactor()
     avatar, avatar_reason = start_avatar(
         cfg.avatar,
         ROOT / "avatar",
         on_dead=lambda: print("[アバターが止まりました。理由は avatar/avatar.log にあります]", flush=True),
+        on_touch=lambda part: inbox.put(("touch", part)),
     )
     if avatar_reason:
         print(f"{avatar_reason}（アバター無しで続けます）")
@@ -213,7 +257,6 @@ def main() -> None:
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
 
-    inbox: queue.Queue = queue.Queue()
     turns = TurnControl()
 
     def is_idle() -> bool:
@@ -233,24 +276,26 @@ def main() -> None:
             return False
         return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
 
-    def on_speech_start() -> None:
-        watcher.touch()
+    def interrupt() -> None:
         if turns.interrupt():  # 話している（話そうとしている）ターンがあれば止める
             player.stop()
+
+    def send_heard(text: str) -> None:
+        print(f"\nあなた: {text}", flush=True)
+        inbox.put(("text", text))
+
+    on_speech_start, on_text = voice_callbacks(cfg.voice.wake_word, watcher.touch, interrupt, send_heard)
 
     def on_listener_error(e: Exception) -> None:
         print(f"[音声入力のエラー] {type(e).__name__}: {e}", flush=True)
         if listener is not None and not listener.alive:
             inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
 
-    def on_text(text: str) -> None:
-        watcher.touch()
-        print(f"\nあなた: {text}", flush=True)
-        inbox.put(("text", text))
-
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
-    listener, reason = build_listener(cfg.voice, on_speech_start, on_text, on_error=on_listener_error)
+    listener, reason = build_listener(
+        cfg.voice, on_speech_start, on_text, on_error=on_listener_error, deaf=own_voice_guard(cfg.voice, player)
+    )
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
     if listener is not None:
@@ -296,6 +341,14 @@ def main() -> None:
                 if avatar is not None:
                     avatar.set_emotion("joy")
                 kind, text = "say", f"{text}たったよ！"
+            if kind == "touch":  # アバターの頭をさわられた
+                reaction = touch.react(text)
+                if reaction is None:
+                    continue
+                emotion, text = reaction
+                if avatar is not None:
+                    avatar.set_emotion(emotion)
+                kind = "say"
             if kind == "say":
                 print(f"{name}: {text}")
                 try:
@@ -320,6 +373,7 @@ def main() -> None:
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
                     cancel=cancel,
+                    on_emotion=avatar.set_emotion if avatar is not None else None,
                 )
             except LlmError as e:
                 print(f"[エラー] {e}")

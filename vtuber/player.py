@@ -2,6 +2,7 @@
 
 import io
 import threading
+import time
 import wave
 from collections.abc import Callable
 
@@ -56,8 +57,26 @@ class Player:
         self.on_level = on_level  # 口パク用。音声の処理スレッドから呼ばれるので、すぐ戻ること
         self._lock = threading.Lock()
         self._stream = None
+        self._playing = 0  # 今いくつ再生中か
+        self._ended_at = float("-inf")  # 最後に再生が終わった時刻（time.monotonic）
+        self.clock = time.monotonic
+
+    def speaking(self, tail_sec: float = 0.0) -> bool:
+        """再生中か、終わってから tail_sec 秒以内なら True（自分の声をマイクが拾わないように使う）。"""
+        with self._lock:
+            return self._playing > 0 or self.clock() - self._ended_at < tail_sec
 
     def play(self, wav: bytes) -> None:
+        with self._lock:
+            self._playing += 1
+        try:
+            self._play(wav)
+        finally:
+            with self._lock:
+                self._playing -= 1
+                self._ended_at = self.clock()
+
+    def _play(self, wav: bytes) -> None:
         samples, rate = decode_wav(wav)
         audio = samples.reshape(len(samples), -1)[:, :1].astype(np.float32) / 32768
         pos = 0

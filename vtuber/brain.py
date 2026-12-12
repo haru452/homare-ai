@@ -9,18 +9,23 @@ import httpx
 from vtuber.config import CharacterConfig, LlmConfig
 from vtuber.emotion import take_emotion_tag
 from vtuber.router import SEARCH_WORDS
-from vtuber.text import split_sentences
+from vtuber.text import fill_placeholders, split_sentences
 
 RULES = (
     "返事は1〜3文の短い話し言葉にする。"
     "絵文字・顔文字・記号・箇条書き・Markdownは使わない。"
-    "自分の名前は{name}。"
+    "あなたの名前は{name}。話している相手はユーザーで、{name}ではない。"
+    "ユーザーのことは「{user}」と呼び、ユーザーを{name}と呼ばない。"
+    "自分のことは「わたし」と言い、自分を名前で呼ばない（どちらの話か分からなくなるため）。"
     "年号・数字・固有名詞など自信のない事実は推測で答えない。"
-    "そのときは「分からないから『〇〇調べて』って言ってくれたら調べるよ」と伝える。"
+    "そのときは、話題の言葉をそのまま入れて「分からないな。『RTX 5080 の性能 調べて』って言ってくれたら調べるよ」のように伝える。"
+    "「〇〇」「XX」のような伏せ字は使わず、必ず具体的な言葉で言う。"
+    "「自分で調べてみてね」のように、ユーザーに調べるよう勧めない。"
     "あなたが調べられるのはユーザーが「調べて」と頼んだときだけなので、"
     "自分から「調べるね」「調べ直すね」とは言わない。"
-    "返事の先頭には、そのときの気持ちを [joy] [angry] [sorrow] [fun] [neutral] のどれか1つで付ける。"
-    "（例: [joy]やったね！）"
+    "返事の先頭には、そのときの気持ちを [joy] [angry] [sorrow] [fun] [surprised] [neutral] のどれか1つで付ける。"
+    "途中で気持ちが変わったら、その文の先頭にも印を付ける。"
+    "（例: [surprised]えっ、もう終わったの？[joy]すごいじゃん！）"
 )
 
 
@@ -34,7 +39,8 @@ class LlmError(Exception):
 
 
 def build_system_prompt(character: CharacterConfig) -> str:
-    return character.persona.strip() + "\n\n" + RULES.format(name=character.name)
+    user = character.user_name or "きみ"
+    return character.persona.strip() + "\n\n" + RULES.format(name=character.name, user=user)
 
 
 class Brain:
@@ -93,7 +99,7 @@ class Brain:
                         self.on_emotion(emotion or "neutral")
                         full = buffer  # 印を除いた、ここまでの本文
                     sentences, buffer = split_sentences(buffer)
-                    yield from sentences
+                    yield from (fill_placeholders(s) for s in sentences)
         except httpx.HTTPError as e:
             raise LlmError(f"Ollama に接続できません: {e}") from e
 
@@ -103,9 +109,9 @@ class Brain:
             full = buffer
         rest = buffer.strip()
         if rest:
-            yield rest
+            yield fill_placeholders(rest)
         if remember:
-            self.remember(user_text, full.strip())
+            self.remember(user_text, fill_placeholders(full.strip()))  # 伏せ字を履歴に残すと、まねして繰り返すので
 
     def settle_interrupted(self, user_text: str, spoken: str) -> None:
         """さえぎられたターンの履歴を「実際に話し終えた分」にそろえる。

@@ -143,3 +143,34 @@ def test_listener_remembers_how_long_it_waited():
     listener.run()
     assert got == ["やあ"]
     assert listener.last_end_silence_ms == 22 * 32
+
+
+def test_mic_open_error_explains_phone_and_pc_cases():
+    from dataclasses import replace
+
+    from vtuber.main import mic_open_error
+
+    phone = replace(VOICE_ON, mic="phone")
+    assert "pip install -e ." in mic_open_error(phone, ModuleNotFoundError("No module named 'cryptography'"))
+    assert "voice.phone_port" in mic_open_error(phone, OSError("address already in use"))
+    assert "voice.mic を phone" in mic_open_error(VOICE_ON, RuntimeError("no device"))
+
+
+def test_own_voice_guard_follows_listen_while_speaking():
+    import dataclasses
+
+    from vtuber.main import ECHO_TAIL_SEC, own_voice_guard
+
+    class P:
+        def __init__(self):
+            self.asked = []
+
+        def speaking(self, tail):
+            self.asked.append(tail)
+            return True
+
+    p = P()
+    assert own_voice_guard(VOICE_ON, p)() is True
+    assert p.asked == [ECHO_TAIL_SEC]
+    headset = dataclasses.replace(VOICE_ON, listen_while_speaking=True)
+    assert own_voice_guard(headset, P())() is False
