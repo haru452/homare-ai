@@ -49,6 +49,7 @@ class VoiceConfig:
     mute_hotkey: str
     mic: str = "pc"  # "pc" = PCのマイク、"phone" = スマホのブラウザをマイクにする
     phone_port: int = 8443
+    wake_word: str = ""  # 空でなければ、この名前が入った文にだけ返事する（音楽を流しているとき用）
 
 
 DEFAULT_VOICE = VoiceConfig(
@@ -194,6 +195,7 @@ def _load_voice(v: dict[str, Any]) -> VoiceConfig:
         mute_hotkey=str(v.get("mute_hotkey", d.mute_hotkey)),
         mic=_mic_kind(v.get("mic", d.mic)),
         phone_port=int(v.get("phone_port", d.phone_port)),
+        wake_word=str(v.get("wake_word") or ""),
     )
 
 

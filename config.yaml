@@ -26,6 +26,7 @@ voice:
   mute_hotkey: alt+v
   mic: pc                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
   phone_port: 8443            # mic: phone のとき、スマホが開くポート
+  wake_word: ""                # "ほまれ" にすると、名前を呼んだときだけ返事（音楽を流すとき用）
 avatar:
   enabled: true
   vrm_path: avatar/vrm/model.vrm   # 自分のVRMを置く場所（config.yaml から見た場所。絶対パスも可）。VRMは git に入れない

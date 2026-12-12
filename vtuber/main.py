@@ -32,6 +32,7 @@ from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
+from vtuber.wake import voice_callbacks
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
@@ -260,20 +261,20 @@ def main() -> None:
             return False
         return listener is None or (listener.alive and not listener.muted and listener.segmenter.recording is None)
 
-    def on_speech_start() -> None:
-        watcher.touch()
+    def interrupt() -> None:
         if turns.interrupt():  # 話している（話そうとしている）ターンがあれば止める
             player.stop()
+
+    def send_heard(text: str) -> None:
+        print(f"\nあなた: {text}", flush=True)
+        inbox.put(("text", text))
+
+    on_speech_start, on_text = voice_callbacks(cfg.voice.wake_word, watcher.touch, interrupt, send_heard)
 
     def on_listener_error(e: Exception) -> None:
         print(f"[音声入力のエラー] {type(e).__name__}: {e}", flush=True)
         if listener is not None and not listener.alive:
             inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
-
-    def on_text(text: str) -> None:
-        watcher.touch()
-        print(f"\nあなた: {text}", flush=True)
-        inbox.put(("text", text))
 
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
