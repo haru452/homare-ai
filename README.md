@@ -12,15 +12,15 @@ Ask "今何が見えてる？" ("What can you see right now?") and Homare looks 
 Everything runs on your own PC. The only thing sent to the internet is the search query, and only when web search is used.
 
 - Thinking up replies: [Ollama](https://ollama.com/) (`gemma3:12b`)
-- Voice: [VOICEVOX](https://voicevox.hiroshiba.jp/) (冥鳴ひまり / Meimei Himari)
+- Voice: [VOICEVOX](https://voicevox.hiroshiba.jp/) (冥鳴ひまり / Meimei Himari). English voice: [Kokoro](https://github.com/thewh1teagle/kokoro-onnx)
 - Speech recognition: faster-whisper
 - Avatar: Electron + VRM
 
-Homare speaks and listens in Japanese, so the example phrases below are given in Japanese with their meaning in English.
+Homare mainly speaks Japanese, so most example phrases below are given in Japanese with their meaning in English. She can also be started in English mode (see "Speaking English").
 
 ## What she can do
 
-- Talk with you by voice or keyboard
+- Talk with you by voice or keyboard, in Japanese or, in English mode, in English
 - Look at your screen, start conversations about it and answer questions
 - Timers
 - Explain Unity errors and how to fix them, and look things up on the web
@@ -59,6 +59,8 @@ Then put your VRM file at `avatar/vrm/model.vrm`. To keep it somewhere else, set
 .venv/Scripts/python -m vtuber.main
 ```
 
+This starts her in Japanese. To start her in English, add `--lang en` (see "Speaking English"). You can also double-click `start_ja.bat` (Japanese) or `start_en.bat` (English) in the project folder.
+
 Type `exit` or press Ctrl+C to quit. After each reply you'll see `[最初の声まで X秒 / 全体 Y秒]` (time to first voice / total time).
 
 ## Talking by voice
@@ -89,6 +91,31 @@ If your PC has no microphone, you can use the browser on a phone (on the same Wi
 - It also works in streaming mode (`--stream`) and VRChat mode (`--vrc`)
 
 To go back to your PC's microphone, set `voice.mic` in `config.yaml` to `pc` and restart (`pc` is the default). With `pc`, Windows' default microphone is used. Nothing else needs to change.
+
+## Speaking English
+
+Homare has a Japanese mode and an English mode, and you pick one when you start her. In English mode she listens in English, replies in English and reads her replies out in an English voice. Japanese mode works as before.
+
+| Mode | Command | Or double-click |
+|---|---|---|
+| Japanese (default) | `.venv/Scripts/python -m vtuber.main` (same as `--lang ja`) | `start_ja.bat` |
+| English | `.venv/Scripts/python -m vtuber.main --lang en` | `start_en.bat` |
+
+To start in English every time without `--lang`, set `language: en` at the top of `config.yaml`. `--lang` wins over that setting. `--lang en` also works with `--stream` and `--vrc`.
+
+Before you use English mode for the first time, run this once (it downloads the English voice model, about 120MB, into `models/kokoro/`):
+
+```bash
+.venv/Scripts/python -m pip install -e .
+.venv/Scripts/python -m vtuber.kokoro_voice
+```
+
+- The English voice is Kokoro (speaker `af_heart`). It runs on your PC's CPU, so it uses no extra GPU memory (VRAM). It adds about 300MB of RAM
+- Keep VOICEVOX running in English mode too. A few fixed lines, such as the reply when you hide the avatar, are still Japanese and use the Japanese voice
+- Change the voice with `english.voice` (`af_bella`, `af_nicole`, `af_sky` and others), the speed with `english.speed`, and the name she uses in English with `english.name`
+- In English mode you can chat, ask her to look at the screen ("look at this", "what do you see"), look things up ("look it up", "search for ...") and ask about Unity errors (include "error"). Timer alerts and her reaction to head pats are in English too
+- Setting timers, hiding the avatar and stopping screen-watching only have Japanese phrases, so they don't work by voice in English mode. Typing the Japanese phrase still works
+- If the English voice isn't set up, English mode stops at startup and says why
 
 ## Listening to music while you use her
 
@@ -205,4 +232,5 @@ Edit `config.yaml`:
 ## Credits
 
 - Voice: VOICEVOX:冥鳴ひまり
+- English voice: Kokoro ([hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache-2.0)
 - VRM model used by the author: かなか式ナコちゃん (鹿仲茉菜), used with modifications. Unauthorized redistribution is prohibited, so it isn't included in this repository

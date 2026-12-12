@@ -83,3 +83,20 @@ def test_quiet_but_clear_speech_is_kept():
 @pytest.mark.parametrize("text", ["♪夜空に輝く星のように♪", "🎵 ラララ"])
 def test_lyrics_with_music_marks_are_noise(text):
     assert is_noise_text(text)
+
+
+def test_japanese_mode_transcribes_japanese():
+    model = FakeModel(["こんにちは"])
+    Transcriber(model).transcribe(AUDIO)
+    assert model.kwargs["language"] == "ja"
+
+
+def test_english_mode_transcribes_english():
+    model = FakeModel(["look at this"])
+    assert Transcriber(model, language="en").transcribe(AUDIO) == "look at this"
+    assert model.kwargs["language"] == "en"
+
+
+def test_english_noise_phrase_is_dropped():
+    assert is_noise_text("Thanks for watching!")
+    assert not is_noise_text("Thank you!")

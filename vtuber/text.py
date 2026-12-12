@@ -18,7 +18,13 @@ def split_sentences(buffer: str) -> tuple[list[str], str]:
     start = 0
     i = 0
     while i < len(buffer):
-        if buffer[i] in SENTENCE_END:
+        if _english_period(buffer, i):  # 英語の「. 」も文の区切りにする（英語の返事を早く話し始めるため）
+            sentence = buffer[start : i + 1].strip()
+            if sentence:
+                sentences.append(sentence)
+            start = i + 1
+            i += 1
+        elif buffer[i] in SENTENCE_END:
             j = i
             while j < len(buffer) and buffer[j] in SENTENCE_END:
                 j += 1
@@ -32,6 +38,17 @@ def split_sentences(buffer: str) -> tuple[list[str], str]:
         else:
             i += 1
     return sentences, buffer[start:]
+
+
+def _english_period(buffer: str, i: int) -> bool:
+    """英単語のすぐ後の「.」で、次が空白のとき（「3.5」「v1.0」「...」は区切らない）。"""
+    return (
+        buffer[i] == "."
+        and 0 < i < len(buffer) - 1
+        and buffer[i + 1].isspace()
+        and buffer[i - 1].isascii()
+        and buffer[i - 1].isalpha()
+    )
 
 
 # 感情の印（知らない英単語や全角のかっこも含む）は読まない

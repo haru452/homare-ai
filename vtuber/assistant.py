@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from vtuber.brain import Brain
+from vtuber.lines import lines_for
 from vtuber.router import (
     Intent,
     build_error_context,
@@ -46,7 +47,10 @@ class Assistant:
         timers: Timers | None = None,
         on_watch: Callable[[bool], None] = lambda on: None,
         fingerprint: Callable[[], object] | None = None,
+        language: str = "ja",
     ):
+        self.language = language  # "en" なら決まったセリフも英語、検索も英語で
+        self.lines = lines_for(language)
         self.brain = brain
         self.searcher = searcher
         self.log_path = log_path
@@ -92,15 +96,15 @@ class Assistant:
             yield from self.brain.stream_reply(user_text)
 
     def _explain_error(self, user_text: str) -> Iterator[str]:
-        yield "ちょっと見てみるね。"
+        yield self.lines["error_start"]
         # 開いているプロジェクトが変わることがあるので、毎回移動先を確認する
         log_text = read_tail(resolve_log_path(self.log_path))
         if log_text is None:
-            yield "Unityのログが見つからないや。Unityを起動してるか確認してね。"
+            yield self.lines["no_log"]
             return
         error = find_latest_error(log_text)
         if error is None:
-            yield "今はエラー出てないみたい。"
+            yield self.lines["no_error"]
             return
         self.last_error = error
         self.show(error.text)
@@ -111,17 +115,17 @@ class Assistant:
 
     def _search(self, user_text: str) -> Iterator[str]:
         if self.searcher is None:
-            yield "検索のAPIキーが設定されてないから、調べられないや。"
+            yield self.lines["no_search_key"]
             return
-        yield "調べてみるね。"
+        yield self.lines["search_start"]
         # パス入りの全文ではなく、パスを除いた検索語だけをヒントに渡す
         extra = self.last_error.query if self.last_error else None
         query = strip_paths(self.brain.make_search_query(user_text, extra))
         if not query:
-            yield "何を調べればいいか分からなかったや。もう一回言ってみて。"
+            yield self.lines["no_query"]
             return
         self.show(f"検索: {query}")
-        results = self._run_search(query, japanese=True)
+        results = self._run_search(query, japanese=self.language == "ja")
         yield from self.brain.stream_reply(user_text, build_search_context(user_text, query, results))
 
     def _timer(self, user_text: str) -> str:
@@ -179,14 +183,14 @@ class Assistant:
 
     def _look(self, user_text: str) -> Iterator[str]:
         if self.capture is None:
-            yield "画面は見られないや。"
+            yield self.lines["no_screen"]
             return
-        yield "どれどれ。"
+        yield self.lines["screen_start"]
         try:
             png = self.capture()
         except Exception as e:  # 画面ロック中など
             self.show(f"（画面を撮れませんでした: {e}）")
-            yield "画面が撮れなかったや。"
+            yield self.lines["screen_failed"]
             return
         yield from self.brain.stream_reply(user_text, build_screen_context(user_text), images=[png])
 

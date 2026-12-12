@@ -211,3 +211,20 @@ def test_screen_prompts_say_the_avatar_is_itself():
 
     assert "あなた自身" in build_screen_context("これ見て")
     assert "あなた自身" in build_spontaneous_context(None)
+
+
+@pytest.mark.parametrize(
+    "text", ["Look at this!", "what do you see", "Can you see my screen?", "check this out", "What's on my screen"]
+)
+def test_english_screen_phrases(text):
+    assert detect_intent(text) == Intent.SCREEN
+
+
+@pytest.mark.parametrize("text", ["Can you look it up?", "search for unity rigidbody", "google it"])
+def test_english_search_phrases(text):
+    assert detect_intent(text) == Intent.SEARCH
+
+
+@pytest.mark.parametrize("text", ["I see", "look, it's fine", "I like Google Chrome"])
+def test_plain_english_is_chat(text):
+    assert detect_intent(text) == Intent.CHAT
