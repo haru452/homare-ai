@@ -15,5 +15,12 @@ dependencies = [
     "nvidia-cudnn-cu12>=9,<10",
 ]
 
+# certs/ や avatar/ を Python のパッケージと間違えないよう、入れるものを決めておく
+[tool.setuptools]
+packages = ["vtuber"]
+
+[tool.setuptools.package-data]
+vtuber = ["phone/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
