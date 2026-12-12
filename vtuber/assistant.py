@@ -17,6 +17,7 @@ from vtuber.router import (
     build_spontaneous_context,
     detect_intent,
     timer_action,
+    wants_to_see,
 )
 from vtuber.screen import screen_changed
 from vtuber.search import SearchError, SearchResult, SerperSearch
@@ -89,7 +90,22 @@ class Assistant:
         elif intent is Intent.SCREEN:
             yield from self._look(user_text)
         else:
-            yield from self.brain.stream_reply(user_text)
+            yield from self._chat(user_text)
+
+    def _chat(self, user_text: str) -> Iterator[str]:
+        """ふつうの雑談。最初の文で「見せて」と画面を見たがったら、言わずに画面を見て答え直す。"""
+        reply = self.brain.stream_reply(user_text)
+        if self.capture is None:
+            yield from reply
+            return
+        first = True
+        for sentence in reply:
+            if first and wants_to_see(sentence):
+                reply.close()  # 「見せて」は言わない。履歴にも残らない
+                yield from self._look(user_text)
+                return
+            first = False
+            yield sentence
 
     def _explain_error(self, user_text: str) -> Iterator[str]:
         yield "ちょっと見てみるね。"
