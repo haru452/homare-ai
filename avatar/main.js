@@ -142,6 +142,10 @@ app.whenReady().then(() => {
     win.webContents.send("cmd", cmd);
   });
   rl.on("close", () => app.quit()); // Python 本体が終わったら（接続が切れたら）一緒に終わる
+  // 頭をさわられたら Python 本体に知らせる（決まった名前だけ送る）
+  ipcMain.on("touch", (_e, part) => {
+    if (part === "head" && !conn.destroyed) conn.write(JSON.stringify({ touch: "head" }) + "\n");
+  });
 });
 
 app.on("window-all-closed", () => app.quit());

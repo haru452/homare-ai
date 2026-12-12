@@ -33,6 +33,7 @@ from vtuber.unity_log import default_log_path
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
 from vtuber.wake import voice_callbacks
+from vtuber.touch import TouchReactor
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
@@ -196,10 +197,13 @@ def main() -> None:
         for p in problems:
             print(p)
         sys.exit(1)
+    inbox: queue.Queue = queue.Queue()  # 声・キーボード・タイマー・アバターから来ること（先に作る）
+    touch = TouchReactor()
     avatar, avatar_reason = start_avatar(
         cfg.avatar,
         ROOT / "avatar",
         on_dead=lambda: print("[アバターが止まりました。理由は avatar/avatar.log にあります]", flush=True),
+        on_touch=lambda part: inbox.put(("touch", part)),
     )
     if avatar_reason:
         print(f"{avatar_reason}（アバター無しで続けます）")
@@ -253,7 +257,6 @@ def main() -> None:
     def synthesize(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
 
-    inbox: queue.Queue = queue.Queue()
     turns = TurnControl()
 
     def is_idle() -> bool:
@@ -338,6 +341,14 @@ def main() -> None:
                 if avatar is not None:
                     avatar.set_emotion("joy")
                 kind, text = "say", f"{text}たったよ！"
+            if kind == "touch":  # アバターの頭をさわられた
+                reaction = touch.react(text)
+                if reaction is None:
+                    continue
+                emotion, text = reaction
+                if avatar is not None:
+                    avatar.set_emotion(emotion)
+                kind = "say"
             if kind == "say":
                 print(f"{name}: {text}")
                 try:

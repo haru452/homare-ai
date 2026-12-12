@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { mixamoClip } from "./mixamo.js";
 import { faceToHead, blinkFrom, smooth } from "./face.js";
+import { isTap, onHead, ndcToPixels, HEAD_CENTER_UP, HEAD_RADIUS } from "./touch.js";
 
 // Python から来る感情名 → VRM の表情名（VRM 0.x の joy などは three-vrm で happy などになる）
 const EXPRESSIONS = { joy: "happy", angry: "angry", sorrow: "sad", fun: "relaxed" };
@@ -167,17 +168,38 @@ window.addEventListener("mousemove", (e) => {
   pointer.dirty = true;
 });
 window.addEventListener("mouseleave", () => setOver(false));
+let pressed = null; // 押したときの位置と時刻（さわったのか、つまんで動かしたのかを見分ける）
 window.addEventListener("mousedown", (e) => {
   if (e.button === 0 && pointer.over) {
     pointer.dragging = true;
+    pressed = { x: e.screenX, y: e.screenY, t: performance.now(), head: onHead({ x: e.clientX, y: e.clientY }, headOnScreen()) };
     window.homare.dragStart();
   }
 });
-window.addEventListener("mouseup", () => {
+window.addEventListener("mouseup", (e) => {
   if (!pointer.dragging) return;
   pointer.dragging = false;
   window.homare.dragEnd();
+  if (pressed && pressed.head && isTap(pressed, { x: e.screenX, y: e.screenY, t: performance.now() })) {
+    window.homare.touch("head"); // 頭をさわった → Python 側で ほまれ が反応する
+  }
+  pressed = null;
 });
+
+// 画面上の頭の真ん中と半径（px）。頭のボーンが無い VRM なら null
+const headPos = new THREE.Vector3();
+const headTop = new THREE.Vector3();
+function headOnScreen() {
+  const head = vrm.humanoid.getRawBoneNode("head"); // 見た目どおりの位置にある、モデル本来のボーン
+  if (!head) return null;
+  head.getWorldPosition(headPos);
+  headPos.y += HEAD_CENTER_UP;
+  headTop.copy(headPos);
+  headTop.y += HEAD_RADIUS;
+  const c = ndcToPixels(headPos.project(camera), window.innerWidth, window.innerHeight);
+  const t = ndcToPixels(headTop.project(camera), window.innerWidth, window.innerHeight);
+  return { x: c.x, y: c.y, r: Math.hypot(c.x - t.x, c.y - t.y) };
+}
 function setOver(over) {
   if (over === pointer.over || pointer.dragging) return;
   pointer.over = over;
