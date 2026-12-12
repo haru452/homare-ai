@@ -1,45 +1,49 @@
-# ほまれ — デスクトップのAI話し相手
+# Homare — an AI companion on your desktop
 
-ゲームをしたり、Unity でゲームを作ったりしているときに、隣で話し相手になってくれるAIキャラ「ほまれ」です。
-マイクで話しかけると、ほまれが自分の口調で返事をして、声で読み上げます。画面の右下にはアバターが立っています。
+English | [日本語](README.ja.md)
+
+Homare (ほまれ) is an AI character who keeps you company while you play games or build them in Unity.
+Talk to her through your microphone and she answers in her own voice and manner. Her avatar stands in the bottom-right corner of your screen.
 
 https://github.com/user-attachments/assets/f3b50eb7-95eb-4b7e-a6d1-186505d6c604
 
-「今何が見えてる？」と聞くと、ほまれが画面を見て答えます（声: VOICEVOX:冥鳴ひまり／モデル: かなか式ナコちゃん（鹿仲茉菜）改変あり）。
+Ask "今何が見えてる？" ("What can you see right now?") and Homare looks at your screen and answers (voice: VOICEVOX:冥鳴ひまり (Meimei Himari) / model: かなか式ナコちゃん (鹿仲茉菜), modified).
 
-すべてこのPCの中で動きます（Web 検索を使うときだけ、検索語をインターネットに送ります）。
+Everything runs on your own PC. The only thing sent to the internet is the search query, and only when web search is used.
 
-- 返事を考える: [Ollama](https://ollama.com/)（`gemma3:12b`）
-- 声: [VOICEVOX](https://voicevox.hiroshiba.jp/)（冥鳴ひまり）
-- 聞き取り: faster-whisper
-- アバター: Electron + VRM
+- Thinking up replies: [Ollama](https://ollama.com/) (`gemma3:12b`)
+- Voice: [VOICEVOX](https://voicevox.hiroshiba.jp/) (冥鳴ひまり / Meimei Himari)
+- Speech recognition: faster-whisper
+- Avatar: Electron + VRM
 
-## できること
+Homare speaks and listens in Japanese, so the example phrases below are given in Japanese with their meaning in English.
 
-- 声やキーボードで会話する
-- 画面を見て、話しかけてくる・質問に答える
-- タイマー
-- Unity のエラーの意味と直し方を教える、Web で調べものをする
-- 配信モード：自分の言葉をほまれの声で読み上げる
-- VRChatモード：自分の言葉をほまれの声にして、VRChat に流す（ボイスチェンジャー）
+## What she can do
 
-## 必要なもの
+- Talk with you by voice or keyboard
+- Look at your screen, start conversations about it and answer questions
+- Timers
+- Explain Unity errors and how to fix them, and look things up on the web
+- Streaming mode: read out your own words in Homare's voice
+- VRChat mode: turn your words into Homare's voice and send it to VRChat (a voice changer)
+
+## Requirements
 
 - Windows
-- Python 3.12 以上
-- [Ollama](https://ollama.com/) と、モデルの取得: `ollama pull gemma3:12b`
-- [VOICEVOX](https://voicevox.hiroshiba.jp/)（アプリを起動しておくと、エンジンが `localhost:50021` で動きます）
-- アバターを出すなら: Node.js と、VRM ファイル（自分で用意します）
-- GPU（VRAM 12GB くらい）。足りないときは下の「声で話す」を見てください
+- Python 3.12 or later
+- [Ollama](https://ollama.com/), with the model pulled: `ollama pull gemma3:12b`
+- [VOICEVOX](https://voicevox.hiroshiba.jp/) (while the app is running, its engine listens on `localhost:50021`)
+- For the avatar: Node.js and a VRM file (bring your own)
+- A GPU (about 12GB of VRAM). If you have less, see "Talking by voice" below
 
-## 準備（初回だけ）
+## Setup (first time only)
 
 ```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -e . pytest
 ```
 
-アバターを出すときは、次も行います。
+For the avatar, also run:
 
 ```bash
 cd avatar
@@ -47,158 +51,158 @@ npm install
 node node_modules/electron/install.js
 ```
 
-そのあと、自分の VRM ファイルを `avatar/vrm/model.vrm` に置きます。別の場所に置くときは、`config.yaml` の `avatar.vrm_path` をその場所に書きかえます。
+Then put your VRM file at `avatar/vrm/model.vrm`. To keep it somewhere else, set `avatar.vrm_path` in `config.yaml` to that location.
 
-## 起動
+## Starting
 
 ```bash
 .venv/Scripts/python -m vtuber.main
 ```
 
-`exit` か Ctrl+C で終了します。返事のたびに `[最初の声まで X秒 / 全体 Y秒]` が出ます。
+Type `exit` or press Ctrl+C to quit. After each reply you'll see `[最初の声まで X秒 / 全体 Y秒]` (time to first voice / total time).
 
-## 声で話す
+## Talking by voice
 
-`config.yaml` の `voice.enabled: true`（最初からこの設定）なら、マイクに話しかけるだけで返事をします。キーボードで打っても話せます。
+With `voice.enabled: true` in `config.yaml` (the default), just speak into your microphone and she replies. You can also type.
 
-- 話し終わって0.7秒黙ると、返事が始まります（`voice.end_silence_ms`）
-- ほまれが話している途中で話しかけると、ほまれは話すのをやめて、こちらの話を聞きます
-- **Alt+V** でミュート／解除します。ゲームを操作している最中でも効きます（キーは `voice.mute_hotkey` で変えられます）
-- 初めて起動するときは、音声認識のモデルのダウンロードと準備に1〜2分かかります
-- GPUメモリ（VRAM）は、gemma3・音声認識・VOICEVOX を合わせて約12GB使います。重いときは `voice.stt_model: small` にしてください
-- マイクが使えないときは、キーボードだけで動きます
+- She starts replying once you've been quiet for 0.7 seconds (`voice.end_silence_ms`)
+- If you talk while she's speaking, she stops and listens to you
+- **Alt+V** mutes and unmutes, even while you're playing a game (change the key with `voice.mute_hotkey`)
+- The first launch takes a minute or two to download and prepare the speech recognition model
+- gemma3, speech recognition and VOICEVOX together use about 12GB of GPU memory (VRAM). If it's too heavy, set `voice.stt_model: small`
+- If no microphone is available, she runs with the keyboard only
 
-## スマホをマイクにする
+## Using your phone as a microphone
 
-PCにマイクが無いときは、スマホ（同じWi-Fi）のブラウザをマイクにできます。アプリのインストールも、仮想マイクのドライバーもいりません。
+If your PC has no microphone, you can use the browser on a phone (on the same Wi-Fi) as one. No app to install and no virtual microphone driver needed.
 
-1. この機能を入れたあと1回だけ、証明書を作る部品を入れるために `.venv/Scripts/python -m pip install -e .` を実行します
-2. `config.yaml` の `voice.mic` を `phone` にします
-3. いつもどおり起動すると、ターミナルに `https://192.168.x.x:8443/?k=...` のようなURLが出ます
-4. スマホの Chrome でそのURLを開きます。初回は「この接続ではプライバシーが保護されません」と出るので、「詳細設定」→「安全でないサイトへ移動」を押します（このPCで作った証明書なので、警告が出るのは正常です）
-5. 「話す」を押してマイクを許可すると、話した声がほまれに届きます
+1. After adding this feature, run `.venv/Scripts/python -m pip install -e .` once to install the part that creates the certificate
+2. Set `voice.mic` in `config.yaml` to `phone`
+3. Start as usual, and a URL like `https://192.168.x.x:8443/?k=...` appears in the terminal
+4. Open that URL in Chrome on your phone. The first time, Chrome says "Your connection is not private". Tap "Advanced" and then "Proceed to the site (unsafe)". The warning is expected, because the certificate was made on your own PC
+5. Tap "話す" (Talk) and allow the microphone, and what you say reaches Homare
 
-- 初回の起動で Windows のファイアウォールの確認が出たら、「プライベート ネットワーク」だけ許可します
-- ページを開いたまま、画面をつけておいてください。画面が消えたり、別のアプリに切り替えると音が止まります（つなぎ直すとすぐ戻ります）
-- URLの `k=...` は、同じWi-Fiの他の人がつなげないようにするための合言葉です。`certs/` に証明書と一緒に保存され、毎回同じURLになります
-- スマホの音はPCの中だけで使い、外には送りません。ポートは `voice.phone_port` で変えられます
-- 配信モード（`--stream`）と VRChatモード（`--vrc`）でも使えます
+- If Windows Firewall asks on first launch, allow "Private networks" only
+- Keep the page open with the screen on. If the screen turns off or you switch to another app, the sound stops (it comes back as soon as you reconnect)
+- The `k=...` in the URL is a passphrase that keeps other people on the same Wi-Fi from connecting. It's saved in `certs/` with the certificate, so the URL stays the same every time
+- The phone's audio stays on your PC and is never sent anywhere else. Change the port with `voice.phone_port`
+- It also works in streaming mode (`--stream`) and VRChat mode (`--vrc`)
 
-PCのマイクに戻すときは、`config.yaml` の `voice.mic` を `pc` にして、起動し直します（最初から `pc` です）。`pc` のときは、Windows の既定のマイクを使います。ほかに戻す設定はありません。
+To go back to your PC's microphone, set `voice.mic` in `config.yaml` to `pc` and restart (`pc` is the default). With `pc`, Windows' default microphone is used. Nothing else needs to change.
 
-## 音楽を流しながら使う
+## Listening to music while you use her
 
-- ♪付きの歌詞や、Whisper が「人の声ではなさそう」と見た音は、自動で聞き流します。
-- 歌入りの曲をスピーカーで流すときは、`config.yaml` の `voice.wake_word` を `"ほまれ"` にしてください。名前が入った文（「ほまれ、これ見て」）にだけ返事し、曲の声で話を止められることもなくなります。戻すときは `""` にします。
-- イヤホンで聴けば、マイクに曲が入らないので一番確実です。
-- ほまれは自分が話している間と話し終えて0.8秒は聞き流すので、スピーカーの自分の声に返事しません。イヤホンで話しかけて止めたいときは `voice.listen_while_speaking` を `true` にしてください。
+- Lyrics marked with ♪, and sounds that Whisper judges probably aren't a human voice, are ignored automatically.
+- If you play songs with vocals through speakers, set `voice.wake_word` in `config.yaml` to `"ほまれ"`. She then only replies to sentences that include her name ("ほまれ、これ見て", "Homare, look at this"), and the singing can no longer cut her off. Set it back to `""` to undo this.
+- Listening on headphones is the surest fix, since the music never reaches the microphone.
+- Homare ignores the microphone while she's speaking and for 0.8 seconds after, so she doesn't answer her own voice from the speakers. If you use headphones and want to interrupt her by talking, set `voice.listen_while_speaking` to `true`.
 
-## デスクトップのアバター
+## The desktop avatar
 
-起動すると、画面の右下にほまれが出ます。背景は透明で、ほまれの上をクリックしても、後ろのウィンドウに届きます。
+When you start the app, Homare appears in the bottom-right corner of your screen. The background is transparent, and clicks on her pass through to the window behind.
 
-- 体をドラッグすると持ち上げられて、足をぶらぶらさせます。放すと落ちて、タスクバーの上に立ちます
-- 頭をクリック（ドラッグせずにすぐ離す）すると、なでられたと思って反応します。連打しても3秒に1回だけです
-- 話すと口が動き、返事の気持ちに合わせて表情が変わります（喜び・怒り・悲しみ・楽しい・驚き。返事の途中で気持ちが変わると、その文から顔も変わります。VRMに無い表情は avatar/avatar.log に出ます）
-- 「どいて」「消えて」「隠れて」で消え、「戻って」「出てきて」で戻ります
-- `avatar/animations/` に Mixamo のモーションを置くと、それで動きます。無ければ、手作りの動きになります。Mixamo のファイルは配布できないので、git には入れていません
-  - `idle.fbx`：立っているとき
-  - `held.fbx`：持ち上げられているとき
-  - `fall.fbx`：落ちるとき
-  - 書き出しの設定：FBX Binary・Without Skin・30fps
+- Drag her body to pick her up, and she dangles her legs. Let go and she drops and lands on top of the taskbar
+- Click her head (release without dragging) and she reacts as if being patted. Clicking repeatedly triggers it at most once every 3 seconds
+- Her mouth moves when she talks, and her expression follows the mood of her reply (joy, anger, sadness, fun and surprise). If her mood changes partway through a reply, her face changes from that sentence on. Expressions missing from the VRM are logged to avatar/avatar.log
+- Say "どいて" (move), "消えて" (disappear) or "隠れて" (hide) and she disappears. Say "戻って" (come back) or "出てきて" (come out) and she returns
+- Put Mixamo animations in `avatar/animations/` and she uses them. Without them she uses hand-made motions. Mixamo files can't be redistributed, so they aren't in git
+  - `idle.fbx`: standing
+  - `held.fbx`: being picked up
+  - `fall.fbx`: falling
+  - Export settings: FBX Binary, Without Skin, 30fps
 
-`config.yaml` の `avatar:` で、VRM ファイルの場所と大きさを変えられます。アバターは、Electron 全体で約450MBのメモリを使います。
-準備ができていないときや、VRM ファイルが見つからないときは、アバター無しで会話だけを続けます。
+Change the VRM file's location and the avatar's size under `avatar:` in `config.yaml`. The avatar uses about 450MB of memory for Electron as a whole.
+If the avatar isn't set up or the VRM file can't be found, the conversation carries on without it.
 
-## ときどき画面を見て話しかける
+## Looking at your screen on her own
 
-会話していないとき、ほまれは1分ごとに画面を見て、気になることがあれば自分から話しかけます。言うことが無ければ黙っています。
+When you aren't talking, Homare looks at your screen once a minute and speaks up if something catches her interest. If she has nothing to say, she stays quiet.
 
-- 「画面見るのやめて」で止まり、「また画面見てて」で再開します
-- 間隔は `config.yaml` の `look.interval_sec` で変えられます。使わないなら `look.enabled: false` にします
-- 会話中・話しかけている途中・ミュート中・「どいて」で隠れている間は、画面を見に行きません
-- 画面の画像は、このPCの Ollama にだけ渡します。保存はしません
+- Say "画面見るのやめて" (stop looking at the screen) to stop this, and "また画面見てて" (keep watching the screen again) to resume
+- Change the interval with `look.interval_sec` in `config.yaml`. To turn it off, set `look.enabled: false`
+- She doesn't look while you're talking, while she's speaking to you, while muted, or while she's hidden after "どいて"
+- Screen images go only to Ollama on your PC and are never saved
 
-## 画面を見てもらう
+## Asking her to look at your screen
 
-「これ見て」「画面どう？」「今何開いてるか見れる？」のように頼むと、そのときの画面を撮って答えます。
+Ask with something like "これ見て" (look at this), "画面どう？" (how does the screen look?) or "今何開いてるか見れる？" (can you see what I have open?), and she takes a screenshot and answers.
 
-- 画面の画像は、このPCの Ollama にだけ渡します。検索APIには送りません。会話の履歴にも残しません
-- ただし、ほまれが画面について話した内容（画面から読み取った文字も含む）は、履歴に残ります。そのため、続けて「これについて調べて」と頼むと、その内容が検索語に入ることがあります
+- Screen images go only to Ollama on your PC. They aren't sent to the search API and aren't kept in the conversation history
+- What Homare says about the screen (including any text she read from it) does stay in the history. So if you then say "これについて調べて" (look this up), that content may end up in the search query
 
-## タイマー
+## Timers
 
-「5分のタイマーつけて」「3分後に教えて」「1時間半タイマー」のように頼むと、時間になったときに「5分たったよ！」と1回知らせます。
+Ask with something like "5分のタイマーつけて" (set a 5-minute timer), "3分後に教えて" (tell me in 3 minutes) or "1時間半タイマー" (an hour-and-a-half timer), and when the time is up she tells you once, like "5分たったよ！" (5 minutes are up!).
 
-- 「タイマー止めて」で、全部のタイマーが止まります
-- 「タイマーあと何分？」で、残りの時間を答えます
-- 時間を言わなかったときは、「何分にする？」と聞き返します
+- "タイマー止めて" (stop the timer) stops all timers
+- "タイマーあと何分？" (how many minutes left on the timer?) gets you the time remaining
+- If you don't say how long, she asks "何分にする？" (how many minutes?)
 
-## Unity のエラーを聞く・調べてもらう
+## Asking about Unity errors and looking things up
 
-- 「このエラー何？」のように、**エラー** という言葉を入れて話しかけると、Unity の `Editor.log` から一番新しいエラーを読みます。そして検索して、意味と直し方を教えてくれます。エラーの全文と参考URLは、ターミナルに出ます
-- 「〇〇調べて」「検索して」「ググって」で、Web 検索して答えます。「これについて調べて」と言うと、直前の話題やエラーについて調べます
-- ビルドしたゲームのエラーを見たいときは、`config.yaml` の `unity.log_path` に `Player.log` の場所を書きます
+- Include the word **エラー** (error), as in "このエラー何？" (what's this error?), and she reads the latest error from Unity's `Editor.log`, searches for it and explains what it means and how to fix it. The full error and reference URLs are printed in the terminal
+- Say "〇〇調べて" (look up ...), "検索して" (search) or "ググって" (google it) and she searches the web and answers. "これについて調べて" (look this up) searches the topic or error you were just talking about
+- To check errors from a built game, set `unity.log_path` in `config.yaml` to the location of `Player.log`
 
-検索には [Serper](https://serper.dev) の APIキーが必要です。キーが無くても、エラーの解説はできます。
+Search needs a [Serper](https://serper.dev) API key. Without one, she can still explain errors.
 
 ```powershell
 setx SERPER_API_KEY "取得したキー"
 ```
 
-設定したら、ターミナルを開き直してから起動してください。
+Replace `取得したキー` with your key. After setting it, reopen the terminal before starting.
 
-## 配信モード
+## Streaming mode
 
 ```bash
 .venv/Scripts/python -m vtuber.main --stream
 ```
 
-自分が話した言葉を文字にして、ほまれの声でヘッドホンに流します。ほまれは右下で口を動かします。
-AIの返事・画面を見る・タイマーは動きません。Ollama も使わないので、VOICEVOX だけ起動しておけば動きます。
+Turns what you say into text and plays it in Homare's voice through your headphones, while she moves her mouth in the corner.
+AI replies, looking at the screen and timers are off. Ollama isn't used either, so VOICEVOX is all you need running.
 
-- 話した文は、順番に読み上げます。読み上げ中に話しても、前の文は途中で切りません
-- 4秒以上しゃべり続けたときは、息つぎ（0.25秒の間）で区切って、先に読み上げ始めます。長くしゃべっても、話し終わるまで待たされません
-- 1文ごとに `[待ち / 文字起こし / 順番待ち / 声づくり → 話し終わりから]` の秒数が出ます。遅いところを探すためのものです
-- キーボードで打った文も読み上げます
-- **Alt+V** でミュート／解除します。録画に入らないように、声では知らせず、ターミナルに出すだけにしています
-- `exit` か Ctrl+C で終了します（「またね」は言いません）
-- 録画するときは「PCの音」だけを録り、マイクの音は録らない設定にしてください
+- Sentences are read out in order. If you speak during a read-out, the previous sentence isn't cut off
+- If you keep talking for 4 seconds or more, she splits at a breath (a 0.25-second pause) and starts reading early, so you don't have to wait until you finish a long stretch
+- Each sentence prints `[待ち / 文字起こし / 順番待ち / 声づくり → 話し終わりから]` (wait / transcription / queue / voice synthesis → since you finished speaking) in seconds, to help find what's slow
+- Typed sentences are read out too
+- **Alt+V** mutes and unmutes. To keep it out of recordings, she doesn't announce it by voice and only prints it in the terminal
+- Type `exit` or press Ctrl+C to quit (she doesn't say goodbye)
+- When recording, capture only the PC's audio and not the microphone
 
-## VRChatモード（ボイスチェンジャーだけ）
+## VRChat mode (voice changer only)
 
 ```bash
 .venv/Scripts/python -m vtuber.main --vrc
 ```
 
-配信モードと同じように、話した言葉をほまれの声で読み上げます。違うのは次の2つです。
+Like streaming mode, this reads out what you say in Homare's voice. There are two differences:
 
-- アバターは出しません
-- 声を仮想ケーブル（VB-CABLE）に流します。VRChat のマイクをそのケーブルにすると、相手にはほまれの声だけが届きます。`vrc.monitor: true` なら、自分のヘッドホンにも同じ声が流れます
+- No avatar is shown
+- The voice goes to a virtual cable (VB-CABLE). Set VRChat's microphone to that cable and others hear only Homare's voice. With `vrc.monitor: true`, the same voice also plays in your own headphones
 
-初めて使う前に、1回だけ次の準備をします。
+Before using it for the first time, do this setup once:
 
-1. https://vb-audio.com/Cable/ から VB-CABLE をダウンロードします。`VBCABLE_Setup_x64.exe` を管理者として実行してインストールし、PCを再起動します
-2. Windows の既定のマイクは、今までどおり自分のマイクのままにします（ほまれはこのマイクで聞き取ります）
-3. VRChat の「設定 → オーディオ → マイク」を「CABLE Output」にします
+1. Download VB-CABLE from https://vb-audio.com/Cable/. Run `VBCABLE_Setup_x64.exe` as administrator to install it, then restart your PC
+2. Leave Windows' default microphone as your own microphone (Homare listens through it)
+3. In VRChat, set "Settings → Audio → Microphone" to "CABLE Output"
 
-別の仮想ケーブルを使うときは、`config.yaml` の `vrc.output_device` を、その出力先の名前の一部に書きかえます。ミュート（Alt+V）と `exit` は、配信モードと同じです。
+To use a different virtual cable, set `vrc.output_device` in `config.yaml` to part of that output device's name. Mute (Alt+V) and `exit` work the same as in streaming mode.
 
-## キャラを変える
+## Changing the character
 
-`config.yaml` を書きかえます。
+Edit `config.yaml`:
 
-- `character.name` / `character.persona`：名前と、性格・口調
-- `character.speaker_id`：VOICEVOX の話者ID（`http://localhost:50021/speakers` で一覧を見られます）。話者を変えたら、下のクレジットもその話者に合わせてください
-- `tts.speed_scale`：話す速さ
+- `character.name` / `character.persona`: her name, personality and way of speaking
+- `character.speaker_id`: the VOICEVOX speaker ID (see the list at `http://localhost:50021/speakers`). If you change the speaker, update the credits below to match
+- `tts.speed_scale`: how fast she talks
 
-## テスト
+## Tests
 
 ```bash
 .venv/Scripts/python -m pytest
 ```
 
-## クレジット
+## Credits
 
-- 声: VOICEVOX:冥鳴ひまり
-- 作者が使っている VRM モデル: かなか式ナコちゃん（鹿仲茉菜）を改変して使用しています（改変あり）。無断の再配布が禁止されているため、このリポジトリには入れていません
+- Voice: VOICEVOX:冥鳴ひまり
+- VRM model used by the author: かなか式ナコちゃん (鹿仲茉菜), used with modifications. Unauthorized redistribution is prohibited, so it isn't included in this repository
