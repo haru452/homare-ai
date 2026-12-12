@@ -40,6 +40,7 @@ class AvatarLink:
         self._sent_mouth: float | None = None
         self._closed = threading.Event()
         self.on_touch = on_touch  # アバターをさわられたとき（"head"）。読み取りスレッドから呼ばれる
+        self._window: tuple[int, int, int, int] | None = None  # アバターのウィンドウ（画面の実ピクセル）
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
         if sock is not None:
@@ -111,8 +112,17 @@ class AvatarLink:
             message = json.loads(line)
         except ValueError:
             return
-        if isinstance(message, dict) and message.get("touch") == "head":
+        if not isinstance(message, dict):
+            return
+        if message.get("touch") == "head":
             self.on_touch("head")
+        window = message.get("window")
+        if isinstance(window, dict):
+            self._window = window_rect(window)
+
+    def window_rect(self) -> tuple[int, int, int, int] | None:
+        """アバターが見えていれば、そのウィンドウの (左, 上, 幅, 高さ)。画面の実ピクセルで。"""
+        return self._window
 
     def _write(self, command: dict) -> None:
         if self._dead:
@@ -124,6 +134,18 @@ class AvatarLink:
             self._dead = True
             if not self._closed.is_set():
                 self.on_dead()
+
+
+def window_rect(window: dict) -> tuple[int, int, int, int] | None:
+    """Electron から来た場所（拡大率を掛ける前の値）を、画面の実ピクセルに直す。隠れていれば None。"""
+    try:
+        if not window.get("visible", True):
+            return None
+        scale = float(window.get("scale", 1.0))
+        x, y, w, h = (float(window[k]) for k in ("x", "y", "w", "h"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    return round(x * scale), round(y * scale), round(w * scale), round(h * scale)
 
 
 def start_avatar(

@@ -230,16 +230,22 @@ def main() -> None:
     def set_watch(on: bool) -> None:
         watcher.enabled = on
 
+    def own_avatar():
+        """画面を撮るとき塗りつぶす、ほまれ自身のアバターの場所（隠れているときや無いときは None）。"""
+        if avatar is None or not avatar_visible[0]:
+            return None
+        return avatar.window_rect()
+
     assistant = Assistant(
         brain,
         searcher,
         log_path,
         lambda line: print(f"  {line}", flush=True),
-        capture=capture_screen_png,
+        capture=lambda: capture_screen_png(own_avatar()),
         on_visibility=set_visible,
         timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
         on_watch=set_watch,
-        fingerprint=screen_fingerprint,
+        fingerprint=lambda: screen_fingerprint(own_avatar()),
     )
     neutral_timer: threading.Timer | None = None
 

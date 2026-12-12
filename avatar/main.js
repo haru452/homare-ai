@@ -24,6 +24,7 @@ const FACE_FILES = {
   model: path.join(__dirname, "models", "face_landmarker.task"),
 };
 const TICK_MS = 16;
+const RECT_INTERVAL_MS = 100; // 場所の知らせは多くても10回/秒
 
 app.whenReady().then(() => {
   // カメラは顔の読み取りを頼まれたときだけ許す（それ以外の許可はすべて断る）
@@ -72,6 +73,21 @@ app.whenReady().then(() => {
     body = { ...body, mode: "fall", vy: 0 };
   });
 
+  // ウィンドウの場所を Python 本体に知らせる（画面を撮るとき、自分の姿を塗りつぶすため）
+  let conn = null;
+  let sentRect = "";
+  let sentAt = 0;
+  const reportRect = (now) => {
+    if (!conn || conn.destroyed || now - sentAt < RECT_INTERVAL_MS) return;
+    const [x, y] = win.getPosition();
+    const rect = { x, y, w: W, h: H, scale: screen.getPrimaryDisplay().scaleFactor, visible: win.isVisible() };
+    const text = JSON.stringify({ window: rect });
+    if (text === sentRect) return;
+    conn.write(text + "\n");
+    sentRect = text;
+    sentAt = now;
+  };
+
   let last = Date.now();
   const ticker = setInterval(() => {
     if (win.isDestroyed()) return; // 終了中（ウィンドウが閉じたあと）は何もしない
@@ -89,6 +105,7 @@ app.whenReady().then(() => {
     const nx = Math.round(body.x), ny = Math.round(body.y);
     if (wx !== nx || wy !== ny) win.setPosition(nx, ny);
     sendPose(body.mode);
+    reportRect(now);
   }, TICK_MS);
   win.on("closed", () => clearInterval(ticker)); // 閉じたら位置の更新を止める
 
@@ -124,7 +141,7 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, "index.html"));
   win.once("ready-to-show", () => win.showInactive());
 
-  const conn = net.connect(PORT, "127.0.0.1");
+  conn = net.connect(PORT, "127.0.0.1");
   conn.setEncoding("utf8");
   conn.on("error", () => app.quit());
   const rl = readline.createInterface({ input: conn });
