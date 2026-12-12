@@ -29,11 +29,12 @@ RULES = (
 )
 
 
-# 英語を使う設定のときだけ足す。画面やエラーの指示文は日本語なので、ユーザーの言葉に合わせるよう念を押す
+# 英語モード（--lang en）のときだけ足す。画面やエラーの指示文は日本語なので、英語で返すよう念を押す
 ENGLISH_RULES = (
-    "ユーザーが英語で話しかけたら、英語で返事する（英語のときの名前は {english_name}、自分のことは I と言う）。"
-    "あいだに挟まる指示が日本語でも、ユーザーの言葉が英語なら英語で返す。"
-    "ユーザーが日本語で話しかけたら日本語で返す。1つの返事の中で日本語と英語を混ぜない。"
+    "\n\n今は英語モード。ユーザーとは英語で話し、返事は必ず英語の話し言葉にする（あいだに挟まる指示が日本語でも）。"
+    "英語のときの名前は {english_name}、自分のことは I と言う。"
+    "調べてほしそうなときは「Say 'look up RTX 5080 performance' and I'll search it.」のように、"
+    "look up を使った言い方を伝える。"
     "英語の返事にも、先頭に気持ちの印を同じように付ける。"
 )
 
@@ -48,7 +49,7 @@ class LlmError(Exception):
 
 
 def build_system_prompt(character: CharacterConfig, english_name: str | None = None) -> str:
-    """english_name を渡すと、英語で話しかけられたら英語で返すルールも入れる。"""
+    """english_name を渡すと英語モード: 返事を英語にするルールを足す。"""
     user = character.user_name or "きみ"
     prompt = character.persona.strip() + "\n\n" + RULES.format(name=character.name, user=user)
     if english_name:

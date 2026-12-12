@@ -1,4 +1,4 @@
-"""faster-whisper で、1発話ぶんの音声を文字にする（日本語。英語を使う設定なら英語も）。"""
+"""faster-whisper で、1発話ぶんの音声を文字にする（日本語モードなら日本語、英語モードなら英語）。"""
 
 import unicodedata
 
@@ -32,34 +32,14 @@ def is_unsure_segment(seg) -> bool:
             and getattr(seg, "avg_logprob", 0.0) < LOW_LOGPROB)
 
 
-def pick_language(info) -> str:
-    """Whisper が見積もった言語の確率から、日本語と英語のどちらかを選ぶ（ほかの言語には迷わせない）。"""
-    probs = dict(getattr(info, "all_language_probs", None) or [])
-    if not probs:
-        return "en" if getattr(info, "language", "ja") == "en" else "ja"
-    return "en" if probs.get("en", 0.0) > probs.get("ja", 0.0) else "ja"
-
-
 class Transcriber:
-    def __init__(self, model, english: bool = False):
+    def __init__(self, model, language: str = "ja"):
         self.model = model
-        self.english = english  # True なら、日本語か英語かを声から見分ける
-
-    def _segments(self, audio: np.ndarray):
-        if not self.english:
-            segments, _ = self.model.transcribe(audio, language="ja", beam_size=1, vad_filter=False)
-            return segments
-        # 言語を決めずに呼ぶと Whisper が見積もる。文字にするのは segments を読むときなので、
-        # 選び直してもむだな計算はしない
-        segments, info = self.model.transcribe(audio, language=None, beam_size=1, vad_filter=False)
-        lang = pick_language(info)
-        if getattr(info, "language", None) == lang:
-            return segments
-        segments, _ = self.model.transcribe(audio, language=lang, beam_size=1, vad_filter=False)
-        return segments
+        self.language = language  # "ja" か "en"（起動したときの言葉）
 
     def transcribe(self, audio: np.ndarray) -> str | None:
-        text = "".join(s.text for s in self._segments(audio) if not is_unsure_segment(s)).strip()
+        segments, _ = self.model.transcribe(audio, language=self.language, beam_size=1, vad_filter=False)
+        text = "".join(s.text for s in segments if not is_unsure_segment(s)).strip()
         return None if is_noise_text(text) else text
 
     def warm_up(self) -> None:
@@ -67,8 +47,8 @@ class Transcriber:
         self.transcribe(np.zeros(16000, np.float32))
 
 
-def load_transcriber(cfg: VoiceConfig, english: bool = False) -> Transcriber:
+def load_transcriber(cfg: VoiceConfig, language: str = "ja") -> Transcriber:
     add_nvidia_dll_dirs()
     from faster_whisper import WhisperModel
 
-    return Transcriber(WhisperModel(cfg.stt_model, device="cuda", compute_type=cfg.compute_type), english=english)
+    return Transcriber(WhisperModel(cfg.stt_model, device="cuda", compute_type=cfg.compute_type), language=language)

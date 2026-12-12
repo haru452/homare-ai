@@ -187,14 +187,23 @@ def test_character_user_name_default_empty():
 def test_load_config_reads_english_section(tmp_path):
     path = tmp_path / "config.yaml"
     shutil.copy(ROOT_CONFIG, path)
-    e = load_config(path).english
-    assert (e.enabled, e.name, e.voice, e.speed) == (True, "Homare", "af_heart", 1.0)
+    cfg = load_config(path)
+    e = cfg.english
+    assert (e.name, e.voice, e.speed) == ("Homare", "af_heart", 1.0)
     assert Path(e.model_dir) == tmp_path / "models" / "kokoro"  # config.yaml から見た場所
+    assert cfg.language == "ja"  # 何も付けずに起動したら日本語
 
 
-def test_load_config_without_english_section_is_off(tmp_path):
-    text = ROOT_CONFIG.read_text(encoding="utf-8")
-    start, end = text.index("english:"), text.index("vrc:")
+def test_load_config_without_language_is_japanese(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").replace("language: ja", "", 1)
     path = tmp_path / "config.yaml"
-    path.write_text(text[:start] + text[end:], encoding="utf-8")
-    assert load_config(path).english.enabled is False
+    path.write_text(text, encoding="utf-8")
+    assert load_config(path).language == "ja"
+
+
+def test_load_config_rejects_unknown_language(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8").replace("language: ja", "language: fr", 1)
+    path = tmp_path / "config.yaml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="language"):
+        load_config(path)

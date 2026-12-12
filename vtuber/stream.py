@@ -118,7 +118,7 @@ def make_toggle_mute(listener, log: Callable[[str], None]) -> Callable[[], None]
     return toggle
 
 
-def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
+def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False, language: str = "ja") -> None:
     """vrc=True なら、アバターを出さず、声を仮想ケーブル（VRChat のマイク）に流す。"""
     from vtuber.main import build_listener, english_voice  # main が stream を読み込むので、循環を避けてここで読む
     from vtuber.voices import Voices
@@ -133,7 +133,7 @@ def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
             print(p)
         sys.exit(1)
 
-    english = english_voice(cfg)
+    english = english_voice(cfg, language)
     voices = Voices(
         lambda t: vv.synthesize(t, cfg.character.speaker_id), english.synthesize if english is not None else None
     )
@@ -168,7 +168,7 @@ def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
     timed: list[TimedTranscriber] = []  # 音声認識を読み込んだら入る
 
     def load_timed(voice_cfg):
-        t = TimedTranscriber(load_transcriber(voice_cfg, english=english is not None))
+        t = TimedTranscriber(load_transcriber(voice_cfg, language=language))
         timed.append(t)
         return t
 
@@ -214,7 +214,7 @@ def run_stream(cfg: Config, avatar_dir: Path, vrc: bool = False) -> None:
     try:
         stream_loop(
             inbox,
-            voices.read_aloud,  # 英語で話した文は英語の声で読む
+            voices,  # 英語モードなら英語の声で読む
             play,
             log,
         )

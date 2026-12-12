@@ -33,7 +33,7 @@ class FakeEngine:
 
 def test_synthesize_uses_configured_voice_and_english():
     engine = FakeEngine()
-    cfg = EnglishConfig(enabled=True, name="Homare", voice="af_bella", speed=1.2, model_dir="x")
+    cfg = EnglishConfig(name="Homare", voice="af_bella", speed=1.2, model_dir="x")
     wav = KokoroVoice(engine, cfg).synthesize("Hello there.")
     assert engine.calls == [("Hello there.", "af_bella", 1.2, "en-us")]
     assert wav.startswith(b"RIFF")
@@ -46,7 +46,7 @@ def test_synthesize_failure_becomes_tts_error():
 
 def test_load_without_package_explains_setup(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "kokoro_onnx", None)  # import が失敗する
-    voice, reason = load_kokoro(EnglishConfig(True, "Homare", "af_heart", 1.0, str(tmp_path)))
+    voice, reason = load_kokoro(EnglishConfig("Homare", "af_heart", 1.0, str(tmp_path)))
     assert voice is None and "pip install" in reason
 
 
@@ -54,7 +54,7 @@ def test_load_without_model_files_explains_setup(monkeypatch, tmp_path):
     fake = type(sys)("kokoro_onnx")
     fake.Kokoro = lambda m, v: FakeEngine()
     monkeypatch.setitem(sys.modules, "kokoro_onnx", fake)
-    voice, reason = load_kokoro(EnglishConfig(True, "Homare", "af_heart", 1.0, str(tmp_path)))
+    voice, reason = load_kokoro(EnglishConfig("Homare", "af_heart", 1.0, str(tmp_path)))
     assert voice is None and "vtuber.kokoro_voice" in reason
 
 
@@ -65,7 +65,7 @@ def test_load_with_files_warms_up(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, "kokoro_onnx", fake)
     (tmp_path / MODEL_FILE).write_bytes(b"m")
     (tmp_path / VOICES_FILE).write_bytes(b"v")
-    voice, reason = load_kokoro(EnglishConfig(True, "Homare", "af_heart", 1.0, str(tmp_path)))
+    voice, reason = load_kokoro(EnglishConfig("Homare", "af_heart", 1.0, str(tmp_path)))
     assert reason is None and voice is not None and len(engine.calls) == 1
 
 

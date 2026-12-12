@@ -97,14 +97,15 @@ DEFAULT_VRC = VrcConfig(output_device="CABLE Input", monitor=True)
 
 @dataclass(frozen=True)
 class EnglishConfig:
-    enabled: bool  # 英語で話しかけたら英語で返事して、英語の声で読む
+    """英語モード（--lang en）のときの設定。"""
+
     name: str  # 英語のときの名前
     voice: str  # Kokoro の話者（af_heart など）
     speed: float
     model_dir: str  # Kokoro のモデルを置くフォルダ（config.yaml から見た場所）
 
 
-DEFAULT_ENGLISH = EnglishConfig(enabled=False, name="Homare", voice="af_heart", speed=1.0, model_dir="models/kokoro")
+DEFAULT_ENGLISH = EnglishConfig(name="Homare", voice="af_heart", speed=1.0, model_dir="models/kokoro")
 
 
 @dataclass(frozen=True)
@@ -119,6 +120,7 @@ class Config:
     look: LookConfig = DEFAULT_LOOK
     vrc: VrcConfig = DEFAULT_VRC
     english: EnglishConfig = DEFAULT_ENGLISH
+    language: str = "ja"  # 起動したときの言葉。"ja" = 日本語、"en" = 英語（--lang で上書き）
 
 
 def _ipv4_localhost(url: str) -> str:
@@ -168,13 +170,20 @@ def load_config(path: Path) -> Config:
         look=_load_look(data.get("look") or {}),
         vrc=_load_vrc(data.get("vrc") or {}),
         english=_load_english(data.get("english") or {}, Path(path).parent),
+        language=language_code(data.get("language", "ja")),
     )
+
+
+def language_code(value: Any) -> str:
+    code = str(value or "ja").lower()
+    if code not in ("ja", "en"):
+        raise ValueError(f"config.yaml の language は ja か en にしてください（今: {value}）")
+    return code
 
 
 def _load_english(e: dict[str, Any], base: Path) -> EnglishConfig:
     d = DEFAULT_ENGLISH
     return EnglishConfig(
-        enabled=bool(e.get("enabled", d.enabled)),
         name=str(e.get("name") or d.name),
         voice=str(e.get("voice") or d.voice),
         speed=float(e.get("speed", d.speed)),
