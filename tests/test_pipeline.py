@@ -158,3 +158,21 @@ def test_turn_control_interrupts_only_current_turn():
     second = tc.begin()
     assert second is not first and not second.is_set()
     assert first.is_set()  # 古いターンは止まったまま（clear で生き返らない）
+
+
+def test_emotion_changes_when_each_sentence_starts():
+    events = []
+    run_turn(
+        "どう？",
+        lambda t: ["えっ、もう？", "[joy]すごいじゃん！", "[sorrow]でも眠いね。"],
+        synthesize=lambda text: text.encode(),
+        play=lambda wav: events.append(("play", wav.decode())),
+        on_emotion=lambda e: events.append(("face", e)),
+    )
+    assert events == [
+        ("play", "えっ、もう？"),
+        ("face", "joy"),
+        ("play", "すごいじゃん！"),
+        ("face", "sorrow"),
+        ("play", "でも眠いね。"),
+    ]

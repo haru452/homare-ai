@@ -373,6 +373,7 @@ def main() -> None:
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
                     cancel=cancel,
+                    on_emotion=avatar.set_emotion if avatar is not None else None,
                 )
             except LlmError as e:
                 print(f"[エラー] {e}")

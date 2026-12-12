@@ -7,7 +7,7 @@ import { faceToHead, blinkFrom, smooth } from "./face.js";
 import { isTap, onHead, ndcToPixels, HEAD_CENTER_UP, HEAD_RADIUS } from "./touch.js";
 
 // Python から来る感情名 → VRM の表情名（VRM 0.x の joy などは three-vrm で happy などになる）
-const EXPRESSIONS = { joy: "happy", angry: "angry", sorrow: "sad", fun: "relaxed" };
+const EXPRESSIONS = { joy: "happy", angry: "angry", sorrow: "sad", fun: "relaxed", surprised: "surprised" };
 const EMOTION_WEIGHT = 0.8; // 口パクと両立させるため最大にはしない
 
 const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -71,6 +71,10 @@ try {
   throw e;
 }
 const em = vrm.expressionManager;
+{
+  const missing = Object.values(EXPRESSIONS).filter((name) => !em.getExpression(name));
+  if (missing.length) window.homare.log(`このVRMに無い表情: ${missing.join(", ")}（その気持ちでは顔が変わりません）`);
+}
 const bone = (name) => vrm.humanoid.getNormalizedBoneNode(name); // 無いボーンは null
 const hips = bone("hips");
 const spine = bone("spine");
@@ -273,6 +277,7 @@ function animate(now) {
 
   // 表情: 指定されたものを 0.8 へ、ほかは 0 へ、なめらかに
   for (const [emotion, name] of Object.entries(EXPRESSIONS)) {
+    if (!em.getExpression(name)) continue; // そのVRMに無い表情（VRM 0.x の surprised など）は飛ばす
     const target = state.emotion === emotion ? EMOTION_WEIGHT : 0;
     const w = state.weights[name] ?? 0;
     state.weights[name] = w + (target - w) * Math.min(1, dt * 10);
