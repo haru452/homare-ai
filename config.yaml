@@ -26,6 +26,7 @@ voice:
   mute_hotkey: alt+v
   mic: pc                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
   phone_port: 8443            # mic: phone のとき、スマホが開くポート
+  listen_while_speaking: false # true にすると、ほまれが話している最中も聞く（イヤホンのとき。話しかけて止められる）
   wake_word: ""                # "ほまれ" にすると、名前を呼んだときだけ返事（音楽を流すとき用）
 avatar:
   enabled: true

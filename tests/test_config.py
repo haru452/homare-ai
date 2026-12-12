@@ -169,3 +169,10 @@ def test_voice_wake_word_default_empty_and_loaded():
 
     assert _load_voice({}).wake_word == ""
     assert _load_voice({"wake_word": "ほまれ"}).wake_word == "ほまれ"
+
+
+def test_voice_listen_while_speaking_default_off():
+    from vtuber.config import _load_voice
+
+    assert _load_voice({}).listen_while_speaking is False
+    assert _load_voice({"listen_while_speaking": True}).listen_while_speaking is True

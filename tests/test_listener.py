@@ -96,3 +96,38 @@ def test_mute_from_other_thread_does_not_reset_mid_feed():
         seg.feed(FRAME, 0.9)
     listener.muted = True
     assert seg.recording is not None  # リセットは聞き取りスレッド側で行う
+
+
+def test_own_voice_is_ignored_while_deaf():
+    # ほまれが話している間（deaf）の音は、話し始めにも文にもならない
+    calls = []
+    deaf_until = 20
+    i = [0]
+
+    def frames():
+        for _ in range(60):
+            i[0] += 1
+            yield FRAME
+
+    probs = iter([0.9] * 30 + [0.0] * 30)
+    listener = Listener(frames(), lambda f: next(probs), Segmenter(300, 700), lambda a: "自分の声",
+                        lambda: calls.append("start"), lambda t: calls.append(t), deaf=lambda: i[0] <= deaf_until)
+    listener.run()
+    assert calls == ["start"]  # 聞き流し終えてから話した分だけ（まだ話し終わっていない）
+
+
+def test_never_deaf_hears_everything():
+    calls = []
+    probs = iter([0.9] * 15 + [0.0] * 25)
+    listener = Listener((FRAME for _ in range(40)), lambda f: next(probs), Segmenter(300, 700), lambda a: "やあ",
+                        lambda: calls.append("start"), lambda t: calls.append(t))
+    listener.run()
+    assert calls == ["start", "やあ"]
+
+
+def test_fully_deaf_hears_nothing():
+    calls = []
+    listener = Listener((FRAME for _ in range(40)), lambda f: 0.9, Segmenter(300, 700), lambda a: "自分の声",
+                        lambda: calls.append("start"), lambda t: calls.append(t), deaf=lambda: True)
+    listener.run()
+    assert calls == []

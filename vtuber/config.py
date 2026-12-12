@@ -49,6 +49,7 @@ class VoiceConfig:
     mute_hotkey: str
     mic: str = "pc"  # "pc" = PCのマイク、"phone" = スマホのブラウザをマイクにする
     phone_port: int = 8443
+    listen_while_speaking: bool = False  # True: ほまれが話している最中も聞く（イヤホンのとき。話しかけて止められる）
     wake_word: str = ""  # 空でなければ、この名前が入った文にだけ返事する（音楽を流しているとき用）
 
 
@@ -195,6 +196,7 @@ def _load_voice(v: dict[str, Any]) -> VoiceConfig:
         mute_hotkey=str(v.get("mute_hotkey", d.mute_hotkey)),
         mic=_mic_kind(v.get("mic", d.mic)),
         phone_port=int(v.get("phone_port", d.phone_port)),
+        listen_while_speaking=bool(v.get("listen_while_speaking", d.listen_while_speaking)),
         wake_word=str(v.get("wake_word") or ""),
     )
 

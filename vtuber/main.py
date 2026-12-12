@@ -94,6 +94,16 @@ def frame_source(cfg: VoiceConfig) -> Callable[[], Iterator[np.ndarray]]:
     return mic_frames
 
 
+ECHO_TAIL_SEC = 0.8  # 話し終わってからも少し聞き流す（部屋の響きや、スマホから届く音の遅れのぶん）
+
+
+def own_voice_guard(cfg: VoiceConfig, player) -> Callable[[], bool]:
+    """ほまれが話している間と直後は聞き流す。スピーカーの声をマイクが拾って、自分に返事しないように。"""
+    if cfg.listen_while_speaking:
+        return lambda: False
+    return lambda: player.speaking(ECHO_TAIL_SEC)
+
+
 def mic_open_error(cfg: VoiceConfig, e: Exception) -> str:
     """マイクを開けなかった理由を、次にやることと一緒に返す。"""
     if cfg.mic == "phone":
@@ -118,6 +128,7 @@ def build_listener(
     on_error: Callable[[Exception], None] = lambda e: None,
     load: Callable[[VoiceConfig], Transcriber] = load_transcriber,
     soft_max_ms: int | None = None,
+    deaf: Callable[[], bool] = lambda: False,
 ) -> tuple[Listener | None, str | None]:
     """マイク・VAD・音声認識をそろえる。失敗したら (None, 理由) を返し、キーボードだけで続けられるようにする。
 
@@ -147,6 +158,7 @@ def build_listener(
         on_speech_start=on_speech_start,
         on_text=on_text,
         on_error=on_error,
+        deaf=deaf,
     )
     return listener, None
 
@@ -278,7 +290,9 @@ def main() -> None:
 
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
-    listener, reason = build_listener(cfg.voice, on_speech_start, on_text, on_error=on_listener_error)
+    listener, reason = build_listener(
+        cfg.voice, on_speech_start, on_text, on_error=on_listener_error, deaf=own_voice_guard(cfg.voice, player)
+    )
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
     if listener is not None:

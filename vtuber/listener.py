@@ -18,7 +18,9 @@ class Listener:
         on_speech_start: Callable[[], None],
         on_text: Callable[[str], None],
         on_error: Callable[[Exception], None] = lambda e: None,
+        deaf: Callable[[], bool] = lambda: False,
     ):
+        """deaf が True を返す間（ほまれが話している間など）は、マイクの音を聞き流す。"""
         self.frames = frames
         self.vad_prob = vad_prob
         self.segmenter = segmenter
@@ -26,6 +28,7 @@ class Listener:
         self.on_speech_start = on_speech_start
         self.on_text = on_text
         self.on_error = on_error
+        self.deaf = deaf
         self._muted = False
         self.alive = True
         self.last_end_silence_ms = 0  # 直前の発話で、話し終わりと判断するまで黙っていた長さ
@@ -44,7 +47,7 @@ class Listener:
         was_muted = False
         try:
             for frame in self.frames:
-                if self._muted:
+                if self._muted or self.deaf():
                     if not was_muted:
                         self.segmenter.reset()  # ミュート前の話しかけ途中の音声は捨てる
                         was_muted = True
