@@ -12,13 +12,13 @@ https://github.com/user-attachments/assets/f3b50eb7-95eb-4b7e-a6d1-186505d6c604
 すべてこのPCの中で動きます（Web 検索を使うときだけ、検索語をインターネットに送ります）。
 
 - 返事を考える: [Ollama](https://ollama.com/)（`gemma3:12b`）
-- 声: [VOICEVOX](https://voicevox.hiroshiba.jp/)（冥鳴ひまり）
+- 声: [VOICEVOX](https://voicevox.hiroshiba.jp/)（冥鳴ひまり）。英語の声は [Kokoro](https://github.com/thewh1teagle/kokoro-onnx)
 - 聞き取り: faster-whisper
 - アバター: Electron + VRM
 
 ## できること
 
-- 声やキーボードで会話する
+- 声やキーボードで会話する（英語モードで起動すれば英語で話します）
 - 画面を見て、話しかけてくる・質問に答える
 - タイマー
 - Unity のエラーの意味と直し方を教える、Web で調べものをする
@@ -57,6 +57,8 @@ node node_modules/electron/install.js
 .venv/Scripts/python -m vtuber.main
 ```
 
+これで日本語で起動します。英語で起動するときは `--lang en` を付けます（「英語で話す」を見てください）。フォルダの `start_ja.bat`（日本語）や `start_en.bat`（英語）をダブルクリックしても起動できます。
+
 `exit` か Ctrl+C で終了します。返事のたびに `[最初の声まで X秒 / 全体 Y秒]` が出ます。
 
 ## 声で話す
@@ -87,6 +89,31 @@ PCにマイクが無いときは、スマホ（同じWi-Fi）のブラウザを�
 - 配信モード（`--stream`）と VRChatモード（`--vrc`）でも使えます
 
 PCのマイクに戻すときは、`config.yaml` の `voice.mic` を `pc` にして、起動し直します（最初から `pc` です）。`pc` のときは、Windows の既定のマイクを使います。ほかに戻す設定はありません。
+
+## 英語で話す
+
+ほまれには日本語モードと英語モードがあって、起動のしかたで選びます。英語モードでは、英語で聞き取って、英語で返事して、英語の声で読み上げます。日本語モードは今までどおりです。
+
+| モード | コマンド | ダブルクリックするなら |
+|---|---|---|
+| 日本語（いつもはこちら） | `.venv/Scripts/python -m vtuber.main`（`--lang ja` と同じ） | `start_ja.bat` |
+| 英語 | `.venv/Scripts/python -m vtuber.main --lang en` | `start_en.bat` |
+
+`--lang` を付けずにいつも英語で起動したいときは、`config.yaml` のいちばん上を `language: en` にします。`--lang` を付けたときは、そちらが優先です。`--stream` や `--vrc` にも `--lang en` を付けられます。
+
+英語モードを初めて使う前に、1回だけ次を実行します（英語の声のモデル、約120MBを `models/kokoro/` にダウンロードします）。
+
+```bash
+.venv/Scripts/python -m pip install -e .
+.venv/Scripts/python -m vtuber.kokoro_voice
+```
+
+- 英語の声は Kokoro（話者は `af_heart`）です。このPCのCPUで動くので、GPUメモリ（VRAM）は増えません。メモリ（RAM）が約300MB増えます
+- 英語モードでも VOICEVOX は起動しておきます。アバターを消したときの返事など、いくつかの決まった言葉は日本語のままで、日本語の声で読みます
+- 声は `english.voice` で変えられます（`af_bella`・`af_nicole`・`af_sky` など）。速さは `english.speed`、英語のときの名前は `english.name` です
+- 英語モードで使えるのは、ふつうの会話、「look at this」「what do you see」で画面を見ること、「look it up」「search for ...」で調べること、「error」を入れて Unity のエラーを聞くことです。タイマーの知らせや、頭をなでたときの言葉も英語になります
+- タイマーをかける・アバターを消す・画面を見るのをやめる言葉は日本語だけなので、英語モードでは声では使えません。キーボードで日本語を打てば使えます
+- 英語の声の準備ができていないときは、英語モードは起動のときに理由を出して止まります
 
 ## 音楽を流しながら使う
 
@@ -203,4 +230,5 @@ AIの返事・画面を見る・タイマーは動きません。Ollama も使�
 ## クレジット
 
 - 声: VOICEVOX:冥鳴ひまり
+- 英語の声: Kokoro（[hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)、Apache-2.0）
 - 作者が使っている VRM モデル: かなか式ナコちゃん（鹿仲茉菜）を改変して使用しています（改変あり）。無断の再配布が禁止されているため、このリポジトリには入れていません

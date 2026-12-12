@@ -1,4 +1,4 @@
-"""faster-whisper で、1発話ぶんの音声を日本語の文字にする。"""
+"""faster-whisper で、1発話ぶんの音声を文字にする（日本語モードなら日本語、英語モードなら英語）。"""
 
 import unicodedata
 
@@ -9,6 +9,8 @@ from vtuber.cuda_paths import add_nvidia_dll_dirs
 
 # 無音や雑音のときに Whisper が出しがちな決まり文句（動画の字幕で学習したため）
 NOISE_PHRASES = ("ご視聴ありがとうございました", "チャンネル登録")
+# 英語のときに出がちな決まり文句（「thank you」だけは普通の言葉なので入れない）
+NOISE_PHRASES_EN = ("thanks for watching", "thank you for watching", "subtitles by", "amara.org")
 # 音楽のとき Whisper は ♪ を付けて歌詞を書く
 MUSIC_MARKS = ("♪", "♫", "♬", "🎵", "🎶")
 # Whisper 自身が「人の声ではなさそう」と見るときの目安（Whisper の既定値と同じ）
@@ -20,7 +22,8 @@ def is_noise_text(text: str) -> bool:
     stripped = text.strip()
     if not any(unicodedata.category(ch)[0] in "LN" for ch in stripped):
         return True  # 文字も数字も無い（空・記号だけ）
-    return any(p in stripped for p in NOISE_PHRASES + MUSIC_MARKS)
+    lowered = stripped.lower()
+    return any(p in stripped for p in NOISE_PHRASES + MUSIC_MARKS) or any(p in lowered for p in NOISE_PHRASES_EN)
 
 
 def is_unsure_segment(seg) -> bool:
@@ -30,11 +33,12 @@ def is_unsure_segment(seg) -> bool:
 
 
 class Transcriber:
-    def __init__(self, model):
+    def __init__(self, model, language: str = "ja"):
         self.model = model
+        self.language = language  # "ja" か "en"（起動したときの言葉）
 
     def transcribe(self, audio: np.ndarray) -> str | None:
-        segments, _ = self.model.transcribe(audio, language="ja", beam_size=1, vad_filter=False)
+        segments, _ = self.model.transcribe(audio, language=self.language, beam_size=1, vad_filter=False)
         text = "".join(s.text for s in segments if not is_unsure_segment(s)).strip()
         return None if is_noise_text(text) else text
 
@@ -43,8 +47,8 @@ class Transcriber:
         self.transcribe(np.zeros(16000, np.float32))
 
 
-def load_transcriber(cfg: VoiceConfig) -> Transcriber:
+def load_transcriber(cfg: VoiceConfig, language: str = "ja") -> Transcriber:
     add_nvidia_dll_dirs()
     from faster_whisper import WhisperModel
 
-    return Transcriber(WhisperModel(cfg.stt_model, device="cuda", compute_type=cfg.compute_type))
+    return Transcriber(WhisperModel(cfg.stt_model, device="cuda", compute_type=cfg.compute_type), language=language)

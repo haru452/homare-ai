@@ -29,6 +29,16 @@ RULES = (
 )
 
 
+# 英語モード（--lang en）のときだけ足す。画面やエラーの指示文は日本語なので、英語で返すよう念を押す
+ENGLISH_RULES = (
+    "\n\n今は英語モード。ユーザーとは英語で話し、返事は必ず英語の話し言葉にする（あいだに挟まる指示が日本語でも）。"
+    "英語のときの名前は {english_name}、自分のことは I と言う。"
+    "調べてほしそうなときは「Say 'look up RTX 5080 performance' and I'll search it.」のように、"
+    "look up を使った言い方を伝える。"
+    "英語の返事にも、先頭に気持ちの印を同じように付ける。"
+)
+
+
 QUERY_SYSTEM = "ユーザーの依頼から、Web検索に使う検索語を1行だけ出力する。説明や記号は付けない。"
 QUERY_HISTORY_MESSAGES = 6
 QUERY_NUM_PREDICT = 40
@@ -38,9 +48,13 @@ class LlmError(Exception):
     pass
 
 
-def build_system_prompt(character: CharacterConfig) -> str:
+def build_system_prompt(character: CharacterConfig, english_name: str | None = None) -> str:
+    """english_name を渡すと英語モード: 返事を英語にするルールを足す。"""
     user = character.user_name or "きみ"
-    return character.persona.strip() + "\n\n" + RULES.format(name=character.name, user=user)
+    prompt = character.persona.strip() + "\n\n" + RULES.format(name=character.name, user=user)
+    if english_name:
+        prompt += ENGLISH_RULES.format(english_name=english_name)
+    return prompt
 
 
 class Brain:

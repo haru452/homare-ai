@@ -11,6 +11,7 @@ dependencies = [
     "pynput",
     "mss",
     "cryptography",  # スマホのマイク用の自己署名証明書を作る
+    "kokoro-onnx",  # 英語の声（CPUで動く）
     "nvidia-cublas-cu12",
     "nvidia-cudnn-cu12>=9,<10",
 ]

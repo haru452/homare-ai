@@ -56,6 +56,16 @@ SCREEN_PATTERNS = (
     re.compile(r"(これ|それ|画面|今|いま).{0,4}見せ(る|たい|ます|ちゃう|てあげ)|見せる(ね|よ)"),  # 「これ見せるね」
 )
 
+# 英語で話しかけたとき（小文字にしてから見る）。「look」「see」だけでは反応しない
+ENGLISH_SCREEN_PATTERNS = (
+    re.compile(r"\blook at (this|that|it|my screen|the screen)\b"),
+    re.compile(r"\bwhat (do|can) you see\b"),
+    re.compile(r"\bcan you see (this|that|it|my screen|the screen)\b"),
+    re.compile(r"\bcheck (this|that|it) out\b"),
+    re.compile(r"\bwhat('s| is) on (my|the) screen\b"),
+)
+ENGLISH_SEARCH_RE = re.compile(r"\b(look (it|this|that) up|look up|search (for|it|this|that)|google (it|this|that))\b")
+
 
 # 雑談の返事の最初の文が「見せて」「何が表示されてるの？」のようなら、画面を見てから答え直す
 WANTS_TO_SEE_PATTERNS = (
@@ -101,9 +111,9 @@ def detect_intent(text: str) -> Intent:
     lowered = text.lower()
     if any(w in lowered for w in ERROR_WORDS):
         return Intent.ERROR
-    if any(w in text for w in SEARCH_WORDS):
+    if any(w in text for w in SEARCH_WORDS) or ENGLISH_SEARCH_RE.search(lowered):
         return Intent.SEARCH  # 画面より先: 画面の中身を検索APIに送らないため
-    if any(p.search(text) for p in SCREEN_PATTERNS):
+    if any(p.search(text) for p in SCREEN_PATTERNS) or any(p.search(lowered) for p in ENGLISH_SCREEN_PATTERNS):
         return Intent.SCREEN
     return Intent.CHAT
 

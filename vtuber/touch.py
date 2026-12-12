@@ -4,19 +4,14 @@ import random
 import time
 from collections.abc import Callable
 
-# (気持ち, セリフ)
-HEAD_REACTIONS = (
-    ("joy", "わっ、なでてくれるの？えへへ。"),
-    ("fun", "ふふ、くすぐったいよ。"),
-    ("angry", "ちょっと、髪くずれちゃうって！"),
-    ("joy", "なになに？かまってほしいの？"),
-    ("fun", "もー、急にさわるとびっくりするじゃん！"),
-)
+from vtuber.lines import HEAD_REACTIONS_JA as HEAD_REACTIONS
+
 COOLDOWN_SEC = 3.0  # 連打されても、この間は1回しか反応しない
 
 
 class TouchReactor:
-    def __init__(self, clock: Callable[[], float] = time.monotonic, choice=random.choice):
+    def __init__(self, clock: Callable[[], float] = time.monotonic, choice=random.choice, reactions=HEAD_REACTIONS):
+        self.reactions = reactions  # 英語モードなら英語のセリフ
         self.clock = clock
         self.choice = choice
         self._last = float("-inf")
@@ -30,7 +25,7 @@ class TouchReactor:
         if now - self._last < COOLDOWN_SEC:
             return None
         self._last = now
-        options = [r for r in HEAD_REACTIONS if r[1] != self._last_line] or list(HEAD_REACTIONS)
+        options = [r for r in self.reactions if r[1] != self._last_line] or list(self.reactions)
         emotion, line = self.choice(options)  # 同じセリフを続けて言わない
         self._last_line = line
         return emotion, line

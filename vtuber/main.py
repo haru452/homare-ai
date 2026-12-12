@@ -30,10 +30,12 @@ from vtuber.segmenter import Segmenter
 from vtuber.stt import Transcriber, load_transcriber
 from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
+from vtuber.voices import Voices
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
 from vtuber.wake import voice_callbacks
 from vtuber.touch import TouchReactor
+from vtuber.lines import head_reactions_for, lines_for
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config.yaml"
@@ -84,6 +86,23 @@ def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
             f"話者ID {cfg.character.speaker_id} を準備できませんでした。config.yaml の speaker_id を確認してください。"
         )
     return problems
+
+
+def english_voice(cfg: Config, language: str, load=None):
+    """英語モードなら Kokoro の声を用意する。日本語モードなら None。
+
+    英語モードで用意できなければ、理由と準備の手順を出して終わる（英語では話せないため）。
+    """
+    if language != "en":
+        return None
+    if load is None:
+        from vtuber.kokoro_voice import load_kokoro as load
+    print("英語の声を準備中…")
+    voice, reason = load(cfg.english)
+    if reason:
+        print(f"{reason}\n（日本語で使うときは --lang en を付けずに起動してください）")
+        sys.exit(1)
+    return voice
 
 
 def frame_source(cfg: VoiceConfig) -> Callable[[], Iterator[np.ndarray]]:
@@ -169,6 +188,9 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--stream", action="store_true", help="配信モード: 話した言葉をキャラの声で読み上げる")
     parser.add_argument("--vrc", action="store_true", help="VRChatモード: アバター無しで、声を仮想ケーブルに流す")
+    parser.add_argument(
+        "--lang", choices=("ja", "en"), help="話す言葉: ja = 日本語、en = 英語（省くと config.yaml の language）"
+    )
     args = parser.parse_args()
 
     try:
@@ -176,10 +198,11 @@ def main() -> None:
     except ValueError as e:
         print(e)
         sys.exit(1)
+    language = args.lang or cfg.language
     if args.stream or args.vrc:
         from vtuber.stream import run_stream
 
-        run_stream(cfg, ROOT / "avatar", vrc=args.vrc)
+        run_stream(cfg, ROOT / "avatar", vrc=args.vrc, language=language)
         return
     name = cfg.character.name
     client = httpx.Client()
@@ -197,8 +220,10 @@ def main() -> None:
         for p in problems:
             print(p)
         sys.exit(1)
+    english = english_voice(cfg, language)
+    lines = lines_for(language)
     inbox: queue.Queue = queue.Queue()  # 声・キーボード・タイマー・アバターから来ること（先に作る）
-    touch = TouchReactor()
+    touch = TouchReactor(reactions=head_reactions_for(language))
     avatar, avatar_reason = start_avatar(
         cfg.avatar,
         ROOT / "avatar",
@@ -207,7 +232,8 @@ def main() -> None:
     )
     if avatar_reason:
         print(f"{avatar_reason}（アバター無しで続けます）")
-    brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
+    english_name = cfg.english.name if english is not None else None
+    brain = Brain(client, cfg.llm, build_system_prompt(cfg.character, english_name))
     if avatar is not None:
         brain.on_emotion = avatar.set_emotion
     player = Player(
@@ -246,6 +272,7 @@ def main() -> None:
         timers=Timers(on_fire=lambda label: inbox.put(("timer", label))),
         on_watch=set_watch,
         fingerprint=lambda: screen_fingerprint(own_avatar()),
+        language=language,
     )
     neutral_timer: threading.Timer | None = None
 
@@ -260,8 +287,10 @@ def main() -> None:
         neutral_timer.daemon = True
         neutral_timer.start()
 
-    def synthesize(text: str) -> bytes:
+    def speak_japanese(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
+
+    voices = Voices(speak_japanese, english.synthesize if english is not None else None)
 
     turns = TurnControl()
 
@@ -295,12 +324,17 @@ def main() -> None:
     def on_listener_error(e: Exception) -> None:
         print(f"[音声入力のエラー] {type(e).__name__}: {e}", flush=True)
         if listener is not None and not listener.alive:
-            inbox.put(("say", "マイクが使えなくなっちゃった。キーボードで話しかけてね。"))
+            inbox.put(("say", lines["mic_dead"]))
 
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
     listener, reason = build_listener(
-        cfg.voice, on_speech_start, on_text, on_error=on_listener_error, deaf=own_voice_guard(cfg.voice, player)
+        cfg.voice,
+        on_speech_start,
+        on_text,
+        on_error=on_listener_error,
+        load=lambda c: load_transcriber(c, language=language),
+        deaf=own_voice_guard(cfg.voice, player),
     )
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
@@ -309,10 +343,10 @@ def main() -> None:
 
         def toggle_mute() -> None:
             if not listener.alive:
-                inbox.put(("say", "マイクが止まってるから、ミュートは切り替えられないよ。"))
+                inbox.put(("say", lines["mute_unavailable"]))
                 return
             listener.muted = not listener.muted
-            inbox.put(("say", "ミュートするね。" if listener.muted else "聞いてるよ。"))
+            inbox.put(("say", lines["muted"] if listener.muted else lines["unmuted"]))
 
         try:
             start_mute_hotkey(cfg.voice.mute_hotkey, toggle_mute)
@@ -346,7 +380,7 @@ def main() -> None:
             if kind == "timer":  # タイマーが鳴った。会話の切れ目で1回だけ知らせる
                 if avatar is not None:
                     avatar.set_emotion("joy")
-                kind, text = "say", f"{text}たったよ！"
+                kind, text = "say", lines["timer_done"].format(label=text)
             if kind == "touch":  # アバターの頭をさわられた
                 reaction = touch.react(text)
                 if reaction is None:
@@ -358,7 +392,7 @@ def main() -> None:
             if kind == "say":
                 print(f"{name}: {text}")
                 try:
-                    player.play(synthesize(text))
+                    player.play(voices(text))
                 except Exception as e:
                     print(f"[エラー] {e}")
                 schedule_neutral()
@@ -375,7 +409,7 @@ def main() -> None:
                 stats = run_turn(
                     text,
                     reply,
-                    synthesize,
+                    voices,
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
                     cancel=cancel,
@@ -408,9 +442,9 @@ def main() -> None:
             print(f"[最初の声まで {first} / 全体 {stats.total_sec:.1f}秒]")
     except KeyboardInterrupt:
         print()
-    print(f"{name}: またね！")
+    print(f"{name}: {lines['bye']}")
     try:
-        player.play(synthesize("またね！"))
+        player.play(voices(lines["bye"]))
     except Exception:  # 最後のあいさつが鳴らなくても終了はする
         pass
     if neutral_timer is not None:
