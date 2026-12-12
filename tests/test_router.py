@@ -204,3 +204,10 @@ def test_pointing_at_the_screen_is_screen(text):
 )
 def test_ordinary_words_with_kore_or_konna_are_chat(text):
     assert detect_intent(text) == Intent.CHAT
+
+
+def test_screen_prompts_say_the_avatar_is_itself():
+    from vtuber.router import build_screen_context, build_spontaneous_context
+
+    assert "あなた自身" in build_screen_context("これ見て")
+    assert "あなた自身" in build_spontaneous_context(None)

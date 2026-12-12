@@ -111,16 +111,24 @@ def build_search_context(user_text: str, query: str, results: list[SearchResult]
     )
 
 
+# 画像の黒い四角は、ほまれ自身のアバターを塗りつぶした場所。塗り残しがあっても自分の姿だと分かるように
+OWN_AVATAR_NOTE = (
+    "画面の中の黒く塗った四角と、その周りに見えるキャラクターはあなた自身の姿なので、触れたり質問したりしない。"
+)
+
+
 def build_screen_context(user_text: str) -> str:
     return (
         f"{user_text}\n\n"
         "添付の画像はユーザーの今の画面。画面の様子をふまえて1〜3文で答えて。画面に無いことは言わない。"
+        f"{OWN_AVATAR_NOTE}"
     )
 
 
 def build_spontaneous_context(last_comment: str | None) -> str:
     text = (
         "添付の画像はユーザーの今の画面。あなたは隣で一緒に見ている。"
+        f"{OWN_AVATAR_NOTE}"
         "面白いこと・困っていそうなこと・応援したいことがあれば、1〜2文で自分から話しかけて。"
         "特に言うことが無ければ、PASS とだけ返す。"
     )

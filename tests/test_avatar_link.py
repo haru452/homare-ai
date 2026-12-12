@@ -244,3 +244,19 @@ def test_head_touch_from_avatar_is_reported():
     assert touched == ["head", "head"]
     link.close()
     theirs.close()
+
+
+def test_window_rect_scales_and_hides():
+    from vtuber.avatar_link import window_rect
+
+    assert window_rect({"x": 100, "y": 50, "w": 270, "h": 450, "scale": 1.5, "visible": True}) == (150, 75, 405, 675)
+    assert window_rect({"x": 1, "y": 1, "w": 1, "h": 1, "scale": 1, "visible": False}) is None
+    assert window_rect({"x": "a"}) is None
+
+
+def test_window_position_from_avatar_is_kept():
+    link = AvatarLink(FakeProc().stdin, FakeProc())
+    assert link.window_rect() is None
+    link._handle_line(b'{"window": {"x": 10, "y": 20, "w": 30, "h": 40, "scale": 2, "visible": true}}')
+    assert link.window_rect() == (20, 40, 60, 80)
+    link.close()
