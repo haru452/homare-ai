@@ -31,7 +31,7 @@ def _is_pass(sentence: str) -> bool:
     text = unicodedata.normalize("NFKC", sentence)
     text = "".join(ch for ch in text if unicodedata.category(ch)[0] in "LN").upper()
     return text in ("PASS", "パス")
-SPONTANEOUS_TEXT = "（ほまれが自分から画面を見て話しかけた）"  # 履歴に残す「きっかけ」
+SPONTANEOUS_TEXT = "（ユーザーは何も言っていない。あなたが自分から画面を見て話しかけた）"  # 履歴に残す「きっかけ」
 
 
 class Assistant:

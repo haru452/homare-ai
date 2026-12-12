@@ -176,3 +176,9 @@ def test_voice_listen_while_speaking_default_off():
 
     assert _load_voice({}).listen_while_speaking is False
     assert _load_voice({"listen_while_speaking": True}).listen_while_speaking is True
+
+
+def test_character_user_name_default_empty():
+    from vtuber.config import CharacterConfig
+
+    assert CharacterConfig("ほまれ", "p", 14).user_name == ""

@@ -250,3 +250,17 @@ def test_rules_do_not_teach_placeholders():
     p = build_system_prompt(CHARACTER)
     assert "〇〇調べて" not in p
     assert "伏せ字" in p and "具体的" in p
+
+
+def test_rules_keep_who_is_who_clear():
+    p = build_system_prompt(CHARACTER)
+    assert "つむぎではない" in p
+    assert "「きみ」と呼び" in p
+    assert "自分を名前で呼ばない" in p
+
+
+def test_user_name_is_used_when_set():
+    import dataclasses
+
+    p = build_system_prompt(dataclasses.replace(CHARACTER, user_name="はる"))
+    assert "「はる」と呼び" in p and "「きみ」" not in p

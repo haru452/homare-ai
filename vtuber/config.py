@@ -12,6 +12,7 @@ class CharacterConfig:
     name: str
     persona: str
     speaker_id: int
+    user_name: str = ""  # ほまれがユーザーを呼ぶ名前。空なら「きみ」
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,7 @@ def load_config(path: Path) -> Config:
             name=str(_get(data, "character.name")),
             persona=str(_get(data, "character.persona")),
             speaker_id=int(_get(data, "character.speaker_id")),
+            user_name=str((data.get("character") or {}).get("user_name") or ""),
         ),
         llm=LlmConfig(
             host=_ipv4_localhost(str(_get(data, "llm.host"))),
