@@ -174,3 +174,28 @@ def test_own_voice_guard_follows_listen_while_speaking():
     assert p.asked == [ECHO_TAIL_SEC]
     headset = dataclasses.replace(VOICE_ON, listen_while_speaking=True)
     assert own_voice_guard(headset, P())() is False
+
+
+from dataclasses import replace
+
+from vtuber.config import DEFAULT_ENGLISH
+from vtuber.main import english_voice
+
+
+def test_english_voice_off_does_not_load():
+    def load(cfg):
+        raise AssertionError("読み込まない")
+
+    assert english_voice(CFG, load=load) is None
+
+
+def test_english_voice_falls_back_to_japanese_when_missing(capsys):
+    cfg = replace(CFG, english=replace(DEFAULT_ENGLISH, enabled=True))
+    assert english_voice(cfg, load=lambda e: (None, "モデルがありません")) is None
+    assert "日本語だけで続けます" in capsys.readouterr().out
+
+
+def test_english_voice_ok():
+    cfg = replace(CFG, english=replace(DEFAULT_ENGLISH, enabled=True))
+    voice = object()
+    assert english_voice(cfg, load=lambda e: (voice, None)) is voice

@@ -39,6 +39,12 @@ look:
   enabled: true        # ときどき自分から画面を見て話しかける
   interval_sec: 60     # 見に行く間隔（秒）
   quiet_after_sec: 20  # 最後のやりとりからこの秒数は話しかけない
+english:
+  enabled: true        # 英語で話しかけると英語で返事して、英語の声で読む（false なら日本語だけ）
+  name: Homare         # 英語のときの名前
+  voice: af_heart      # 英語の声（Kokoro の話者。af_bella・af_nicole・af_sky なども選べる）
+  speed: 1.0           # 英語の話す速さ
+  model_dir: models/kokoro   # 英語の声のモデルを置く場所。git には入れない
 vrc:
   output_device: CABLE Input   # VRChatのマイクにつなぐ仮想ケーブル（VB-CABLE）の出力先の名前の一部
   monitor: true                # 自分のヘッドホンにも同じ声を流す

@@ -62,3 +62,16 @@ from vtuber.text import fill_placeholders
 )
 def test_fill_placeholders(text, want):
     assert fill_placeholders(text) == want
+
+
+def test_english_period_splits_sentences():
+    assert split_sentences("Nice play. That was close! Next") == (["Nice play.", "That was close!"], " Next")
+
+
+def test_decimal_and_ellipsis_do_not_split():
+    assert split_sentences("Version 3.5 is out. ok") == (["Version 3.5 is out."], " ok")
+    assert split_sentences("Wait... what") == ([], "Wait... what")
+
+
+def test_period_at_end_waits_for_more():
+    assert split_sentences("Nice.") == ([], "Nice.")

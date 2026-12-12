@@ -96,6 +96,18 @@ DEFAULT_VRC = VrcConfig(output_device="CABLE Input", monitor=True)
 
 
 @dataclass(frozen=True)
+class EnglishConfig:
+    enabled: bool  # 英語で話しかけたら英語で返事して、英語の声で読む
+    name: str  # 英語のときの名前
+    voice: str  # Kokoro の話者（af_heart など）
+    speed: float
+    model_dir: str  # Kokoro のモデルを置くフォルダ（config.yaml から見た場所）
+
+
+DEFAULT_ENGLISH = EnglishConfig(enabled=False, name="Homare", voice="af_heart", speed=1.0, model_dir="models/kokoro")
+
+
+@dataclass(frozen=True)
 class Config:
     character: CharacterConfig
     llm: LlmConfig
@@ -106,6 +118,7 @@ class Config:
     avatar: AvatarConfig = DEFAULT_AVATAR
     look: LookConfig = DEFAULT_LOOK
     vrc: VrcConfig = DEFAULT_VRC
+    english: EnglishConfig = DEFAULT_ENGLISH
 
 
 def _ipv4_localhost(url: str) -> str:
@@ -154,6 +167,18 @@ def load_config(path: Path) -> Config:
         avatar=_load_avatar(data.get("avatar") or {}, Path(path).parent),
         look=_load_look(data.get("look") or {}),
         vrc=_load_vrc(data.get("vrc") or {}),
+        english=_load_english(data.get("english") or {}, Path(path).parent),
+    )
+
+
+def _load_english(e: dict[str, Any], base: Path) -> EnglishConfig:
+    d = DEFAULT_ENGLISH
+    return EnglishConfig(
+        enabled=bool(e.get("enabled", d.enabled)),
+        name=str(e.get("name") or d.name),
+        voice=str(e.get("voice") or d.voice),
+        speed=float(e.get("speed", d.speed)),
+        model_dir=str(base / (e.get("model_dir") or d.model_dir)),
     )
 
 

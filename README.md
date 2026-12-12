@@ -12,15 +12,15 @@ Ask "今何が見えてる？" ("What can you see right now?") and Homare looks 
 Everything runs on your own PC. The only thing sent to the internet is the search query, and only when web search is used.
 
 - Thinking up replies: [Ollama](https://ollama.com/) (`gemma3:12b`)
-- Voice: [VOICEVOX](https://voicevox.hiroshiba.jp/) (冥鳴ひまり / Meimei Himari)
+- Voice: [VOICEVOX](https://voicevox.hiroshiba.jp/) (冥鳴ひまり / Meimei Himari). English voice: [Kokoro](https://github.com/thewh1teagle/kokoro-onnx)
 - Speech recognition: faster-whisper
 - Avatar: Electron + VRM
 
-Homare speaks and listens in Japanese, so the example phrases below are given in Japanese with their meaning in English.
+Homare mainly speaks Japanese, so most example phrases below are given in Japanese with their meaning in English. She can also talk in English (see "Speaking English").
 
 ## What she can do
 
-- Talk with you by voice or keyboard
+- Talk with you by voice or keyboard (speak English and she answers in English)
 - Look at your screen, start conversations about it and answer questions
 - Timers
 - Explain Unity errors and how to fix them, and look things up on the web
@@ -89,6 +89,25 @@ If your PC has no microphone, you can use the browser on a phone (on the same Wi
 - It also works in streaming mode (`--stream`) and VRChat mode (`--vrc`)
 
 To go back to your PC's microphone, set `voice.mic` in `config.yaml` to `pc` and restart (`pc` is the default). With `pc`, Windows' default microphone is used. Nothing else needs to change.
+
+## Speaking English
+
+Talk to Homare in English and she replies in English, read out in an English voice. Talk in Japanese and she answers in Japanese as before.
+
+Before the first use, run this once (it downloads the English voice model, about 120MB, into `models/kokoro/`):
+
+```bash
+.venv/Scripts/python -m pip install -e .
+.venv/Scripts/python -m vtuber.kokoro_voice
+```
+
+- The English voice is Kokoro (speaker `af_heart`). It runs on your PC's CPU, so it uses no extra GPU memory (VRAM). It adds about 300MB of RAM
+- Whisper tells Japanese from English by your voice. Typing in English gets an English reply too
+- Change the voice with `english.voice` (`af_bella`, `af_nicole`, `af_sky` and others) and the speed with `english.speed`
+- In English you can chat, ask her to look at the screen ("look at this", "what do you see"), look things up ("look it up", "search for ...") and ask about Unity errors (include "error"). Timers, hiding the avatar and stopping screen-watching still need the Japanese phrases
+- Timer alerts and her reaction to head pats stay in Japanese
+- Streaming mode and VRChat mode also read English sentences in the English voice
+- To turn it off, set `english.enabled` to `false` in `config.yaml`. If the English voice isn't set up, she says why and carries on in Japanese only
 
 ## Listening to music while you use her
 
@@ -205,4 +224,5 @@ Edit `config.yaml`:
 ## Credits
 
 - Voice: VOICEVOX:冥鳴ひまり
+- English voice: Kokoro ([hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), Apache-2.0)
 - VRM model used by the author: かなか式ナコちゃん (鹿仲茉菜), used with modifications. Unauthorized redistribution is prohibited, so it isn't included in this repository

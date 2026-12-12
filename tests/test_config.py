@@ -182,3 +182,19 @@ def test_character_user_name_default_empty():
     from vtuber.config import CharacterConfig
 
     assert CharacterConfig("ほまれ", "p", 14).user_name == ""
+
+
+def test_load_config_reads_english_section(tmp_path):
+    path = tmp_path / "config.yaml"
+    shutil.copy(ROOT_CONFIG, path)
+    e = load_config(path).english
+    assert (e.enabled, e.name, e.voice, e.speed) == (True, "Homare", "af_heart", 1.0)
+    assert Path(e.model_dir) == tmp_path / "models" / "kokoro"  # config.yaml から見た場所
+
+
+def test_load_config_without_english_section_is_off(tmp_path):
+    text = ROOT_CONFIG.read_text(encoding="utf-8")
+    start, end = text.index("english:"), text.index("vrc:")
+    path = tmp_path / "config.yaml"
+    path.write_text(text[:start] + text[end:], encoding="utf-8")
+    assert load_config(path).english.enabled is False

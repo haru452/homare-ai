@@ -12,13 +12,13 @@ https://github.com/user-attachments/assets/f3b50eb7-95eb-4b7e-a6d1-186505d6c604
 すべてこのPCの中で動きます（Web 検索を使うときだけ、検索語をインターネットに送ります）。
 
 - 返事を考える: [Ollama](https://ollama.com/)（`gemma3:12b`）
-- 声: [VOICEVOX](https://voicevox.hiroshiba.jp/)（冥鳴ひまり）
+- 声: [VOICEVOX](https://voicevox.hiroshiba.jp/)（冥鳴ひまり）。英語の声は [Kokoro](https://github.com/thewh1teagle/kokoro-onnx)
 - 聞き取り: faster-whisper
 - アバター: Electron + VRM
 
 ## できること
 
-- 声やキーボードで会話する
+- 声やキーボードで会話する（英語で話しかければ英語で返事します）
 - 画面を見て、話しかけてくる・質問に答える
 - タイマー
 - Unity のエラーの意味と直し方を教える、Web で調べものをする
@@ -87,6 +87,25 @@ PCにマイクが無いときは、スマホ（同じWi-Fi）のブラウザを�
 - 配信モード（`--stream`）と VRChatモード（`--vrc`）でも使えます
 
 PCのマイクに戻すときは、`config.yaml` の `voice.mic` を `pc` にして、起動し直します（最初から `pc` です）。`pc` のときは、Windows の既定のマイクを使います。ほかに戻す設定はありません。
+
+## 英語で話す
+
+英語で話しかけると、ほまれは英語で返事して、英語の声で読み上げます。日本語で話しかければ、今までどおり日本語で返します。
+
+初めて使う前に、1回だけ次を実行します（英語の声のモデル、約120MBを `models/kokoro/` にダウンロードします）。
+
+```bash
+.venv/Scripts/python -m pip install -e .
+.venv/Scripts/python -m vtuber.kokoro_voice
+```
+
+- 英語の声は Kokoro（話者は `af_heart`）です。このPCのCPUで動くので、GPUメモリ（VRAM）は増えません。メモリ（RAM）が約300MB増えます
+- 日本語か英語かは、話した声から Whisper が見分けます。キーボードで英語を打っても英語で返します
+- 声は `english.voice` で変えられます（`af_bella`・`af_nicole`・`af_sky` など）。速さは `english.speed` です
+- 英語で使えるのは、ふつうの会話、「look at this」「what do you see」で画面を見ること、「look it up」「search for ...」で調べること、「error」を入れて Unity のエラーを聞くことです。タイマー・アバターを消す・画面を見るのをやめる言葉は、日本語だけです
+- タイマーの知らせや、頭をなでたときの言葉は日本語のままです
+- 配信モードと VRChatモードでも、英語で話した文は英語の声で読みます
+- 使わないときは `config.yaml` の `english.enabled` を `false` にします。準備ができていないときは、理由を出して日本語だけで続けます
 
 ## 音楽を流しながら使う
 
@@ -203,4 +222,5 @@ AIの返事・画面を見る・タイマーは動きません。Ollama も使�
 ## クレジット
 
 - 声: VOICEVOX:冥鳴ひまり
+- 英語の声: Kokoro（[hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)、Apache-2.0）
 - 作者が使っている VRM モデル: かなか式ナコちゃん（鹿仲茉菜）を改変して使用しています（改変あり）。無断の再配布が禁止されているため、このリポジトリには入れていません

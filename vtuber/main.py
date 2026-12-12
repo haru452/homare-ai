@@ -30,6 +30,7 @@ from vtuber.segmenter import Segmenter
 from vtuber.stt import Transcriber, load_transcriber
 from vtuber.tts import TtsError, Voicevox
 from vtuber.unity_log import default_log_path
+from vtuber.voices import Voices
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
 from vtuber.wake import voice_callbacks
@@ -84,6 +85,20 @@ def prepare(client: httpx.Client, cfg: Config, vv: Voicevox) -> list[str]:
             f"話者ID {cfg.character.speaker_id} を準備できませんでした。config.yaml の speaker_id を確認してください。"
         )
     return problems
+
+
+def english_voice(cfg: Config, load=None):
+    """英語を使う設定なら Kokoro の声を用意する。用意できなければ理由を出して、日本語だけで続ける。"""
+    if not cfg.english.enabled:
+        return None
+    if load is None:
+        from vtuber.kokoro_voice import load_kokoro as load
+    print("英語の声を準備中…")
+    voice, reason = load(cfg.english)
+    if reason:
+        print(f"{reason}\n（日本語だけで続けます）")
+        return None
+    return voice
 
 
 def frame_source(cfg: VoiceConfig) -> Callable[[], Iterator[np.ndarray]]:
@@ -207,7 +222,9 @@ def main() -> None:
     )
     if avatar_reason:
         print(f"{avatar_reason}（アバター無しで続けます）")
-    brain = Brain(client, cfg.llm, build_system_prompt(cfg.character))
+    english = english_voice(cfg)
+    english_name = cfg.english.name if english is not None else None
+    brain = Brain(client, cfg.llm, build_system_prompt(cfg.character, english_name))
     if avatar is not None:
         brain.on_emotion = avatar.set_emotion
     player = Player(
@@ -260,8 +277,10 @@ def main() -> None:
         neutral_timer.daemon = True
         neutral_timer.start()
 
-    def synthesize(text: str) -> bytes:
+    def speak_japanese(text: str) -> bytes:
         return vv.synthesize(text, cfg.character.speaker_id)
+
+    voices = Voices(speak_japanese, english.synthesize if english is not None else None)
 
     turns = TurnControl()
 
@@ -300,7 +319,12 @@ def main() -> None:
     if cfg.voice.enabled:
         print("音声認識を準備中…（初回は1〜2分かかります）")
     listener, reason = build_listener(
-        cfg.voice, on_speech_start, on_text, on_error=on_listener_error, deaf=own_voice_guard(cfg.voice, player)
+        cfg.voice,
+        on_speech_start,
+        on_text,
+        on_error=on_listener_error,
+        load=lambda c: load_transcriber(c, english=english is not None),
+        deaf=own_voice_guard(cfg.voice, player),
     )
     if reason:
         print(f"{reason}（キーボードだけで続けます）")
@@ -358,7 +382,7 @@ def main() -> None:
             if kind == "say":
                 print(f"{name}: {text}")
                 try:
-                    player.play(synthesize(text))
+                    player.play(speak_japanese(text))  # 決まった言葉（タイマーやなでられたとき）は日本語
                 except Exception as e:
                     print(f"[エラー] {e}")
                 schedule_neutral()
@@ -370,12 +394,14 @@ def main() -> None:
                 if not is_idle_for_look():
                     continue
                 text, reply = SPONTANEOUS_TEXT, (lambda _t: assistant.look_spontaneously())
+            if kind == "text":
+                voices.start_turn(text)  # 自分から話しかけるときは、直前の会話の言葉のまま
             cancel = turns.begin()
             try:
                 stats = run_turn(
                     text,
                     reply,
-                    synthesize,
+                    voices,
                     player.play,
                     on_speak=lambda line: print(f"{name}: {line}", flush=True),
                     cancel=cancel,
@@ -410,7 +436,7 @@ def main() -> None:
         print()
     print(f"{name}: またね！")
     try:
-        player.play(synthesize("またね！"))
+        player.play(speak_japanese("またね！"))
     except Exception:  # 最後のあいさつが鳴らなくても終了はする
         pass
     if neutral_timer is not None:
