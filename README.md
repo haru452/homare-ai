@@ -152,7 +152,7 @@ When you aren't talking, Homare looks at your screen once a minute and speaks up
 
 ## Asking her to look at your screen
 
-Ask with something like "これ見て" (look at this), "画面どう？" (how does the screen look?) or "今何開いてるか見れる？" (can you see what I have open?), and she takes a screenshot and answers.
+Ask with something like "これ見て" (look at this), "画面どう？" (how does the screen look?) or "今何開いてるか見れる？" (can you see what I have open?), and she takes a screenshot and answers. She also looks when you tell her something is on the screen, like "画面に今表示してるよ" (it's on my screen now) or "これ見せるね" (let me show you this). And if a normal chat reply would start with "見せて！" (show me!), she looks at the screen right away and answers instead.
 
 - Screen images go only to Ollama on your PC. They aren't sent to the search API and aren't kept in the conversation history
 - What Homare says about the screen (including any text she read from it) does stay in the history. So if you then say "これについて調べて" (look this up), that content may end up in the search query
