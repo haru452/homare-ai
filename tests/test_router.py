@@ -165,3 +165,42 @@ def test_timer_action(text, action):
 )
 def test_look_toggle_intents(text, intent):
     assert detect_intent(text) == intent
+
+
+# 「こんな感じ」「これどう？」のように、画面を指して話すときも見る
+@pytest.mark.parametrize(
+    "text",
+    [
+        "こんなかんじなんだよね",
+        "こんな感じ",
+        "今こういう感じなんだけど",
+        "こんなふうになってる",
+        "これどう思う",
+        "これってどうなってるの",
+        "これおかしくない？",
+        "ここがおかしいんだよね",
+        "ここどうしたらいい",
+        "こうなっちゃうんだよね",
+        "見てほしいんだけど",
+        "何が見える",
+        "今の見えてる",
+    ],
+)
+def test_pointing_at_the_screen_is_screen(text):
+    assert detect_intent(text) == Intent.SCREEN
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "これから寝るね",
+        "こんなに寒いの久しぶり",
+        "ここから駅まで遠いんだよね",
+        "こうして話せてうれしい",
+        "こんにちは",
+        "本物に見える",
+        "昨日アニメ見てたんだけど",
+    ],
+)
+def test_ordinary_words_with_kore_or_konna_are_chat(text):
+    assert detect_intent(text) == Intent.CHAT
