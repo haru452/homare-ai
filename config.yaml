@@ -24,7 +24,7 @@ voice:
   end_silence_ms: 700         # この長さ黙ったら話し終わり
   min_speech_ms: 300          # これより短い音は無視（打鍵音・咳）
   mute_hotkey: alt+v
-  mic: pc                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
+  mic: phone                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
   phone_port: 8443            # mic: phone のとき、スマホが開くポート
 avatar:
   enabled: true
