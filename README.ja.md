@@ -7,7 +7,7 @@
 
 https://github.com/user-attachments/assets/f3b50eb7-95eb-4b7e-a6d1-186505d6c604
 
-「今何が見えてる？」と聞くと、ほまれが画面を見て答えます（声: VOICEVOX:冥鳴ひまり／モデル: かなか式ナコちゃん（鹿仲茉菜）改変あり）。
+「今何が見えてる？」と聞くと、ほまれが画面を見て答えます（声: VOICEVOX:冥鳴ひまり／モデル: かなか式ナコちゃん（鹿仲茉菜）改変あり）。動画が日本語なのは、ほまれの日本語の声がアニメ声だからです。英語でも話せます（下を見てください）。
 
 すべてこのPCの中で動きます（Web 検索を使うときだけ、検索語をインターネットに送ります）。
 
@@ -15,6 +15,8 @@ https://github.com/user-attachments/assets/f3b50eb7-95eb-4b7e-a6d1-186505d6c604
 - 声: [VOICEVOX](https://voicevox.hiroshiba.jp/)（冥鳴ひまり）。英語の声は [Kokoro](https://github.com/thewh1teagle/kokoro-onnx)
 - 聞き取り: faster-whisper
 - アバター: Electron + VRM
+
+**ほまれは英語でも使えます。** `.venv/Scripts/python -m vtuber.main --lang en` で起動すると（`start_en.bat` のダブルクリックでも可）、英語で聞き取って、英語で返事して、英語の声で話します。英語でも、ふつうの会話、画面を見てもらう（「look at this」「what do you see」）、調べもの（「look it up」「search for ...」）、Unity のエラーを聞くことができます。最初の準備は「英語で話す」を見てください。
 
 ## できること
 

@@ -7,7 +7,7 @@ Talk to her through your microphone and she answers in her own voice and manner.
 
 https://github.com/user-attachments/assets/f3b50eb7-95eb-4b7e-a6d1-186505d6c604
 
-Ask "今何が見えてる？" ("What can you see right now?") and Homare looks at your screen and answers (voice: VOICEVOX:冥鳴ひまり (Meimei Himari) / model: かなか式ナコちゃん (鹿仲茉菜), modified).
+Ask "今何が見えてる？" ("What can you see right now?") and Homare looks at your screen and answers (voice: VOICEVOX:冥鳴ひまり (Meimei Himari) / model: かなか式ナコちゃん (鹿仲茉菜), modified). The video is in Japanese because her Japanese voice is the anime-style one she was made with. She can also talk in English (see below).
 
 Everything runs on your own PC. The only thing sent to the internet is the search query, and only when web search is used.
 
@@ -16,7 +16,9 @@ Everything runs on your own PC. The only thing sent to the internet is the searc
 - Speech recognition: faster-whisper
 - Avatar: Electron + VRM
 
-Homare mainly speaks Japanese, so most example phrases below are given in Japanese with their meaning in English. She can also be started in English mode (see "Speaking English").
+**Homare also works in English.** Start her with `.venv/Scripts/python -m vtuber.main --lang en` (or double-click `start_en.bat`) and she listens, replies and speaks in English. In English you can chat, ask her to look at your screen ("look at this", "what do you see"), look things up ("look it up", "search for ...") and ask about Unity errors. See "Speaking English" for the one-time setup.
+
+Japanese is her main language, so most example phrases below are given in Japanese with their meaning in English.
 
 ## What she can do
 
