@@ -93,6 +93,22 @@ def frame_source(cfg: VoiceConfig) -> Callable[[], Iterator[np.ndarray]]:
     return mic_frames
 
 
+def mic_open_error(cfg: VoiceConfig, e: Exception) -> str:
+    """マイクを開けなかった理由を、次にやることと一緒に返す。"""
+    if cfg.mic == "phone":
+        if isinstance(e, ModuleNotFoundError):
+            hint = "証明書を作る部品がありません。.venv/Scripts/python -m pip install -e . を実行してください"
+        elif isinstance(e, OSError) and (getattr(e, "winerror", None) in (10048, 10013) or "in use" in str(e)):
+            hint = f"ポート {cfg.phone_port} が使われています。config.yaml の voice.phone_port を別の番号にしてください"
+        else:
+            hint = str(e)
+        return f"スマホのマイクの受け口を準備できませんでした: {hint}"
+    return (
+        f"PCのマイクを開けませんでした: {e}\n"
+        "  Windows の既定のマイクが無いようです。スマホをマイクにするなら、config.yaml の voice.mic を phone にしてください"
+    )
+
+
 def build_listener(
     cfg: VoiceConfig,
     on_speech_start: Callable[[], None],
@@ -114,7 +130,7 @@ def build_listener(
         frames = make_frames()
         first = next(frames)  # ここでマイクが開く（スマホなら受け口のサーバーが立つ）
     except Exception as e:
-        return None, f"マイクを開けませんでした: {e}"
+        return None, mic_open_error(cfg, e)
     try:
         transcriber = load(cfg)
         transcriber.warm_up()
