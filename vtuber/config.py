@@ -12,6 +12,7 @@ class CharacterConfig:
     name: str
     persona: str
     speaker_id: int
+    user_name: str = ""  # ほまれがユーザーを呼ぶ名前。空なら「きみ」
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ class VoiceConfig:
     mute_hotkey: str
     mic: str = "pc"  # "pc" = PCのマイク、"phone" = スマホのブラウザをマイクにする
     phone_port: int = 8443
+    listen_while_speaking: bool = False  # True: ほまれが話している最中も聞く（イヤホンのとき。話しかけて止められる）
+    wake_word: str = ""  # 空でなければ、この名前が入った文にだけ返事する（音楽を流しているとき用）
 
 
 DEFAULT_VOICE = VoiceConfig(
@@ -132,6 +135,7 @@ def load_config(path: Path) -> Config:
             name=str(_get(data, "character.name")),
             persona=str(_get(data, "character.persona")),
             speaker_id=int(_get(data, "character.speaker_id")),
+            user_name=str((data.get("character") or {}).get("user_name") or ""),
         ),
         llm=LlmConfig(
             host=_ipv4_localhost(str(_get(data, "llm.host"))),
@@ -194,6 +198,8 @@ def _load_voice(v: dict[str, Any]) -> VoiceConfig:
         mute_hotkey=str(v.get("mute_hotkey", d.mute_hotkey)),
         mic=_mic_kind(v.get("mic", d.mic)),
         phone_port=int(v.get("phone_port", d.phone_port)),
+        listen_while_speaking=bool(v.get("listen_while_speaking", d.listen_while_speaking)),
+        wake_word=str(v.get("wake_word") or ""),
     )
 
 

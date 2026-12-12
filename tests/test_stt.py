@@ -49,3 +49,37 @@ def test_warm_up_runs_one_transcription():
     model = FakeModel([""])
     Transcriber(model).warm_up()
     assert model.calls == 1
+
+
+@dataclass
+class ScoredSeg:
+    text: str
+    no_speech_prob: float
+    avg_logprob: float
+
+
+class ScoredModel:
+    def __init__(self, segs):
+        self.segs = segs
+
+    def transcribe(self, audio, **kwargs):
+        return iter(self.segs), None
+
+
+def test_unsure_segments_from_music_are_dropped():
+    segs = [ScoredSeg("ラララ", 0.9, -1.5), ScoredSeg("今の見た？", 0.1, -0.3)]
+    assert Transcriber(ScoredModel(segs)).transcribe(AUDIO) == "今の見た？"
+
+
+def test_only_music_gives_none():
+    assert Transcriber(ScoredModel([ScoredSeg("ラララ", 0.9, -1.5)])).transcribe(AUDIO) is None
+
+
+def test_quiet_but_clear_speech_is_kept():
+    # 声が小さくても聞き取りに自信があれば残す
+    assert Transcriber(ScoredModel([ScoredSeg("おはよう", 0.8, -0.2)])).transcribe(AUDIO) == "おはよう"
+
+
+@pytest.mark.parametrize("text", ["♪夜空に輝く星のように♪", "🎵 ラララ"])
+def test_lyrics_with_music_marks_are_noise(text):
+    assert is_noise_text(text)

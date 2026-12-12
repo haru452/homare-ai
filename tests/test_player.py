@@ -96,3 +96,38 @@ def test_player_reports_levels_and_zero_at_end():
     assert levels[0] > 0
     assert levels[-1] == 0.0
     assert all(0.0 <= v <= 1.0 for v in levels)
+
+
+def test_speaking_during_play_and_for_the_tail_after():
+    now = [100.0]
+    seen = []
+    player = None
+
+    class Watching(FakeStream):
+        def __enter__(self):
+            seen.append(player.speaking())  # 再生中
+            return super().__enter__()
+
+    player = Player(None, stream_factory=Watching)
+    player.clock = lambda: now[0]
+    assert not player.speaking(0.8)  # まだ一度も話していない
+    player.play(make_wav())
+    assert seen == [True]
+    now[0] += 0.5
+    assert player.speaking(0.8)  # 話し終わって0.5秒: まだ聞き流す
+    now[0] += 0.5
+    assert not player.speaking(0.8)  # 1秒たったら聞く
+
+
+def test_speaking_ends_even_if_play_fails():
+    class Broken(FakeStream):
+        def __enter__(self):
+            raise RuntimeError("no device")
+
+    player = Player(None, stream_factory=Broken)
+    try:
+        player.play(make_wav())
+    except RuntimeError:
+        pass
+    player.clock = lambda: 1e9
+    assert not player.speaking(0.8)

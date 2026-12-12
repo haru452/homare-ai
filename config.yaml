@@ -1,6 +1,7 @@
 character:
   name: ほまれ
   speaker_id: 14       # VOICEVOX:冥鳴ひまり（ノーマル）。利用時はクレジット表記が必要
+  user_name: ""        # ほまれがあなたを呼ぶ名前（例: はる）。空なら「きみ」
   persona: |
     あなたは「ほまれ」。ユーザーがゲームで遊んだり、Unityでゲームを作ったり、プログラミングをしているときに隣にいる、明るくて気さくな話し相手です。
     タメ口で、ノリよく、ときどきツッコミを入れます。
@@ -24,8 +25,10 @@ voice:
   end_silence_ms: 700         # この長さ黙ったら話し終わり
   min_speech_ms: 300          # これより短い音は無視（打鍵音・咳）
   mute_hotkey: alt+v
-  mic: pc                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
+  mic: phone                     # pc = PCのマイク / phone = スマホのブラウザをマイクにする（同じWi-Fiで）
   phone_port: 8443            # mic: phone のとき、スマホが開くポート
+  listen_while_speaking: false # true にすると、ほまれが話している最中も聞く（イヤホンのとき。話しかけて止められる）
+  wake_word: ""                # "ほまれ" にすると、名前を呼んだときだけ返事（音楽を流すとき用）
 avatar:
   enabled: true
   vrm_path: avatar/vrm/model.vrm   # 自分のVRMを置く場所（config.yaml から見た場所。絶対パスも可）。VRMは git に入れない

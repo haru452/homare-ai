@@ -238,3 +238,29 @@ def test_remember_aside_keeps_only_latest_and_hides_from_search():
     brain.make_search_query("これについて調べて")
     sent = bodies[-1]["messages"][-1]["content"]
     assert "田中" not in sent and "Unity開いてるね" not in sent and "本当の質問" in sent
+
+
+def test_placeholders_are_filled_before_speaking_and_in_history():
+    brain = make_brain([["[neutral]詳しくは", "〇〇調べてみてね！", "００もいいよ"]])
+    assert list(brain.stream_reply("性能は？")) == ["詳しくはそれ調べてみてね！", "それもいいよ"]
+    assert "〇〇" not in brain.history[-1]["content"] and "００" not in brain.history[-1]["content"]
+
+
+def test_rules_do_not_teach_placeholders():
+    p = build_system_prompt(CHARACTER)
+    assert "〇〇調べて" not in p
+    assert "伏せ字" in p and "具体的" in p
+
+
+def test_rules_keep_who_is_who_clear():
+    p = build_system_prompt(CHARACTER)
+    assert "つむぎではない" in p
+    assert "「きみ」と呼び" in p
+    assert "自分を名前で呼ばない" in p
+
+
+def test_user_name_is_used_when_set():
+    import dataclasses
+
+    p = build_system_prompt(dataclasses.replace(CHARACTER, user_name="はる"))
+    assert "「はる」と呼び" in p and "「きみ」" not in p

@@ -162,3 +162,23 @@ def test_voice_mic_rejects_unknown_value(tmp_path):
     path.write_text(ROOT_CONFIG.read_text(encoding="utf-8").replace("mic: pc", "mic: tablet"), encoding="utf-8")
     with pytest.raises(ValueError, match="voice.mic"):
         load_config(path)
+
+
+def test_voice_wake_word_default_empty_and_loaded():
+    from vtuber.config import _load_voice
+
+    assert _load_voice({}).wake_word == ""
+    assert _load_voice({"wake_word": "ほまれ"}).wake_word == "ほまれ"
+
+
+def test_voice_listen_while_speaking_default_off():
+    from vtuber.config import _load_voice
+
+    assert _load_voice({}).listen_while_speaking is False
+    assert _load_voice({"listen_while_speaking": True}).listen_while_speaking is True
+
+
+def test_character_user_name_default_empty():
+    from vtuber.config import CharacterConfig
+
+    assert CharacterConfig("ほまれ", "p", 14).user_name == ""

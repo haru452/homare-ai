@@ -226,3 +226,21 @@ def test_start_avatar_with_face_passes_camera_name(tmp_path):
 def test_start_avatar_with_face_and_any_camera(tmp_path):
     args = launch_args(tmp_path, make_cfg(tmp_path), face=True)
     assert "--face" in args and "--camera" not in args
+
+
+def test_head_touch_from_avatar_is_reported():
+    import socket
+
+    ours, theirs = socket.socketpair()
+    ours.settimeout(0.2)  # 本番と同じく送信用の待ち時間があっても、読み続ける
+    touched = []
+    link = AvatarLink(ours.makefile("w", encoding="utf-8"), FakeProc(), ours, on_touch=touched.append)
+    time.sleep(0.5)  # 待ち時間を1回以上またぐ
+    theirs.sendall(b'{"touch": "head"}\n{"touch": "foot"}\nnot json\n{"tou')
+    theirs.sendall(b'ch": "head"}\n')
+    deadline = time.time() + 2
+    while len(touched) < 2 and time.time() < deadline:
+        time.sleep(0.02)
+    assert touched == ["head", "head"]
+    link.close()
+    theirs.close()

@@ -21,7 +21,14 @@ LOG_NAME = "avatar.log"
 
 
 class AvatarLink:
-    def __init__(self, stream, proc=None, sock=None, on_dead: Callable[[], None] = lambda: None):
+    def __init__(
+        self,
+        stream,
+        proc=None,
+        sock=None,
+        on_dead: Callable[[], None] = lambda: None,
+        on_touch: Callable[[str], None] = lambda part: None,
+    ):
         self.stream = stream  # write/flush/close を持つもの（本番はソケットのファイル）
         self.proc = proc
         self.sock = sock
@@ -32,8 +39,11 @@ class AvatarLink:
         self._mouth: float | None = None
         self._sent_mouth: float | None = None
         self._closed = threading.Event()
+        self.on_touch = on_touch  # アバターをさわられたとき（"head"）。読み取りスレッドから呼ばれる
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
+        if sock is not None:
+            threading.Thread(target=self._read, daemon=True).start()
 
     def set_mouth(self, value: float) -> None:
         with self._lock:
@@ -78,6 +88,32 @@ class AvatarLink:
             if closing:
                 return
 
+    def _read(self) -> None:
+        """アバターから来る1行ずつの JSON（今は {"touch": "head"} だけ）を受け取る。"""
+        buffer = b""
+        while not self._closed.is_set():
+            try:
+                data = self.sock.recv(4096)
+            except TimeoutError:
+                continue  # 送信用に付けた待ち時間。読む側は待ち続ける
+            except (OSError, AttributeError):  # 接続が切れた（テストの偽ソケットには recv が無い）
+                return
+            if not data:
+                return
+            buffer += data
+            *lines, buffer = buffer.split(b"\n")
+            for line in lines:
+                self._handle_line(line)
+            buffer = buffer[-4096:]  # 改行の来ない長い行で溜め込まない
+
+    def _handle_line(self, line: bytes) -> None:
+        try:
+            message = json.loads(line)
+        except ValueError:
+            return
+        if isinstance(message, dict) and message.get("touch") == "head":
+            self.on_touch("head")
+
     def _write(self, command: dict) -> None:
         if self._dead:
             return
@@ -97,6 +133,7 @@ def start_avatar(
     connect_timeout: float = 20.0,
     on_dead: Callable[[], None] = lambda: None,
     face: bool = False,
+    on_touch: Callable[[str], None] = lambda part: None,
 ) -> tuple[AvatarLink | None, str | None]:
     """face=True なら、カメラで読んだ顔の動きをアバターにまねさせる（配信モード用）。"""
     if not cfg.enabled:
@@ -137,4 +174,4 @@ def start_avatar(
         server.close()
     conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)  # 口パクを遅らせない
     conn.settimeout(SEND_TIMEOUT)
-    return AvatarLink(conn.makefile("w", encoding="utf-8"), proc, conn, on_dead), None
+    return AvatarLink(conn.makefile("w", encoding="utf-8"), proc, conn, on_dead, on_touch), None

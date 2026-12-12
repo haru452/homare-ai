@@ -232,7 +232,7 @@ def test_followup_ignores_unrelated_chat(tmp_path):
     assert created == []
 
 
-SPONTANEOUS = "（ほまれが自分から画面を見て話しかけた）"
+SPONTANEOUS = "（ユーザーは何も言っていない。あなたが自分から画面を見て話しかけた）"
 
 
 def make_spontaneous_env(tmp_path, answer):

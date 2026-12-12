@@ -6,6 +6,7 @@ import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from vtuber.emotion import sentence_emotion
 from vtuber.text import clean_for_speech
 from vtuber.tts import TtsError
 
@@ -60,8 +61,12 @@ def run_turn(
     clock: Callable[[], float] = time.perf_counter,
     on_speak: Callable[[str], None] | None = None,
     cancel: threading.Event | None = None,
+    on_emotion: Callable[[str], None] | None = None,
 ) -> TurnStats:
-    """cancel が立ったら（ユーザーが話し始めたら）、残りの文を捨ててすぐ戻る。"""
+    """cancel が立ったら（ユーザーが話し始めたら）、残りの文を捨ててすぐ戻る。
+
+    文の先頭に気持ちの印（[sorrow] など）があれば、その文を話し始めるときに on_emotion で知らせる。
+    """
     start = clock()
     stats = TurnStats(first_audio_sec=None, total_sec=0.0)
     q: queue.Queue = queue.Queue()
@@ -73,11 +78,12 @@ def run_turn(
             for sentence in gen:
                 if cancel.is_set():
                     break
+                emotion, sentence = sentence_emotion(sentence)
                 text = clean_for_speech(sentence)
                 if not text:
                     continue
                 try:
-                    q.put((text, synthesize(text)))
+                    q.put((text, synthesize(text), emotion))
                 except TtsError:
                     stats.skipped.append(text)
             q.put(_DONE)
@@ -103,13 +109,15 @@ def run_turn(
         if isinstance(item, BaseException):
             worker.join()
             raise item
-        text, wav = item
+        text, wav, emotion = item
         if cancel.is_set():
             stats.cancelled = True
             break
         if stats.first_audio_sec is None:
             stats.first_audio_sec = clock() - start
         stats.spoken.append(text)
+        if emotion and on_emotion is not None:
+            on_emotion(emotion)  # 話し始めるのに合わせて表情を変える
         if on_speak is not None:
             on_speak(text)
         try:

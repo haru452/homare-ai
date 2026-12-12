@@ -40,3 +40,25 @@ def test_stray_tags_are_not_spoken():
 def test_unknown_and_fullwidth_tags_are_not_spoken():
     assert clean_for_speech("わっ[surprised]すごい") == "わっすごい"
     assert clean_for_speech("［joy］いいね【fun】") == "いいね"
+
+
+import pytest as _pytest
+
+from vtuber.text import fill_placeholders
+
+
+@_pytest.mark.parametrize(
+    "text,want",
+    [
+        ("もっと〇〇調べてみてね", "もっとそれ調べてみてね"),
+        ("○○が速い", "それが速い"),
+        ("００ってすごい", "それってすごい"),
+        ("XXの新作", "それの新作"),
+        ("2000年のゲーム", "2000年のゲーム"),
+        ("１００fps出る", "１００fps出る"),
+        ("XXLサイズ", "XXLサイズ"),
+        ("〇はひとつだけ", "〇はひとつだけ"),
+    ],
+)
+def test_fill_placeholders(text, want):
+    assert fill_placeholders(text) == want
