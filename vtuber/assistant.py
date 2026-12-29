@@ -24,6 +24,7 @@ from vtuber.screen import screen_changed
 from vtuber.search import SearchError, SearchResult, SerperSearch
 from vtuber.timer import MAX_SECONDS, Timers, format_duration, is_duration_answer, parse_duration
 from vtuber.unity_log import UnityError, find_latest_error, read_tail, resolve_log_path, strip_paths
+from vtuber.wardrobe import Outfit, outfit_request
 
 SHOWN_URLS = 3
 
@@ -49,6 +50,8 @@ class Assistant:
         on_watch: Callable[[bool], None] = lambda on: None,
         fingerprint: Callable[[], object] | None = None,
         language: str = "ja",
+        outfits: list[Outfit] | None = None,
+        on_outfit: Callable[[str], None] = lambda name: None,
     ):
         self.language = language  # "en" なら決まったセリフも英語、検索も英語で
         self.lines = lines_for(language)
@@ -63,6 +66,9 @@ class Assistant:
         self.last_spontaneous: str | None = None
         self.fingerprint = fingerprint  # 画面の「指紋」。前回見たときと同じなら見に行かない
         self._last_fingerprint = None
+        self.outfits = outfits or []  # アバターが持っている服。空なら着替えの言葉に反応しない
+        self.on_outfit = on_outfit
+        self.outfit = self.outfits[0].name if self.outfits else None  # 今の服
         self.awaiting_timer = False  # 「何分にする？」と聞き返したあと
         self.last_error: UnityError | None = None
 
@@ -72,6 +78,10 @@ class Assistant:
             if is_duration_answer(user_text):  # 「5分」のような答えだけ。雑談はそのまま雑談として返す
                 yield self._set_timer(parse_duration(user_text))
                 return
+        outfit = outfit_request(user_text, self.outfits, self.outfit)
+        if outfit is not None:  # 「いつもの服に戻って」があるので、アバターを戻す「戻って」より先に見る
+            yield self._change(outfit)
+            return
         intent = detect_intent(user_text)
         if intent is Intent.TIMER:
             yield self._timer(user_text)
@@ -143,6 +153,13 @@ class Assistant:
         self.show(f"検索: {query}")
         results = self._run_search(query, japanese=self.language == "ja")
         yield from self.brain.stream_reply(user_text, build_search_context(user_text, query, results))
+
+    def _change(self, outfit: Outfit) -> str:
+        if outfit.name == self.outfit:
+            return self.lines["same_outfit"]
+        self.on_outfit(outfit.name)
+        self.outfit = outfit.name
+        return self.lines["changed_outfit"].format(name=outfit.name)
 
     def _timer(self, user_text: str) -> str:
         if self.timers is None:

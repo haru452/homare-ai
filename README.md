@@ -134,6 +134,7 @@ When you start the app, Homare appears in the bottom-right corner of your screen
 - Click her head (release without dragging) and she reacts as if being patted. Clicking repeatedly triggers it at most once every 3 seconds
 - Her mouth moves when she talks, and her expression follows the mood of her reply (joy, anger, sadness, fun and surprise). If her mood changes partway through a reply, her face changes from that sentence on. Expressions missing from the VRM are logged to avatar/avatar.log
 - Say "どいて" (move), "消えて" (disappear) or "隠れて" (hide) and she disappears. Say "戻って" (come back) or "出てきて" (come out) and she returns
+- If the VRM contains a list of outfits, ask "袴に着替えて" ("change into the hakama") and she changes clothes. "着替えて" ("change your outfit") alone picks the next one
 - Put Mixamo animations in `avatar/animations/` and she uses them. Without them she uses hand-made motions. Mixamo files can't be redistributed, so they aren't in git
   - `idle.fbx`: standing
   - `held.fbx`: being picked up

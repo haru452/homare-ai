@@ -34,6 +34,7 @@ from vtuber.voices import Voices
 from vtuber.vad import SileroVad
 from vtuber.watcher import ScreenWatcher
 from vtuber.wake import voice_callbacks
+from vtuber.wardrobe import read_wardrobe
 from vtuber.touch import TouchReactor
 from vtuber.lines import head_reactions_for, lines_for
 
@@ -273,6 +274,8 @@ def main() -> None:
         on_watch=set_watch,
         fingerprint=lambda: screen_fingerprint(own_avatar()),
         language=language,
+        outfits=read_wardrobe(cfg.avatar.vrm_path) if avatar is not None else None,
+        on_outfit=avatar.set_outfit if avatar is not None else (lambda name: None),
     )
     neutral_timer: threading.Timer | None = None
 
