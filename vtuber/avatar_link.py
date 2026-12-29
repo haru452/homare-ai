@@ -56,6 +56,9 @@ class AvatarLink:
     def set_visible(self, visible: bool) -> None:
         self._push({"visible": visible})
 
+    def set_outfit(self, name: str) -> None:
+        self._push({"outfit": name})
+
     def close(self) -> None:
         self._closed.set()
         if self.sock is not None:

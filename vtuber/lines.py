@@ -15,6 +15,8 @@ JA = {
     "muted": "ミュートするね。",
     "unmuted": "聞いてるよ。",
     "timer_done": "{label}たったよ！",
+    "changed_outfit": "じゃーん、{name}に着替えたよ！",
+    "same_outfit": "もう着てるよ。",
     "bye": "またね！",
 }
 
@@ -33,6 +35,8 @@ EN = {
     "muted": "Muting now.",
     "unmuted": "I'm listening.",
     "timer_done": "Your timer is up!",
+    "changed_outfit": "Ta-da! I changed. How do I look?",
+    "same_outfit": "I'm already wearing it.",
     "bye": "See you!",
 }
 

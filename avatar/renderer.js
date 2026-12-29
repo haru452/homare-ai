@@ -4,6 +4,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 import { mixamoClip } from "./mixamo.js";
 import { faceToHead, blinkFrom, smooth } from "./face.js";
+import { readWardrobe, partsFor } from "./wardrobe.js";
 import { isTap, onHead, ndcToPixels, HEAD_CENTER_UP, HEAD_RADIUS } from "./touch.js";
 
 // Python から来る感情名 → VRM の表情名（VRM 0.x の joy などは three-vrm で happy などになる）
@@ -26,6 +27,9 @@ const camera = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerH
 const state = { mouthTarget: 0, mouth: 0, emotion: "neutral", weights: {}, pose: "stand" };
 const FRAME_MS = 1000 / 30; // 30コマ/秒に抑えて軽くする
 
+let flip = 1; // VRM 1.0 は 0.x と骨の向きが逆なので、横と前後のかたむきの符号を変える（-1）
+let wardrobe = null; // VRM に入っている服の一覧（無ければ null）
+
 async function loadVrm() {
   const bytes = await window.homare.readVrm();
   const loader = new GLTFLoader();
@@ -36,13 +40,16 @@ async function loadVrm() {
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
   VRMUtils.rotateVRM0(vrm); // VRM 0.x はカメラと逆を向いているので回す
   scene.add(vrm.scene);
+  flip = vrm.meta?.metaVersion === "0" ? 1 : -1;
+  wardrobe = readWardrobe(gltf.parser.json);
+  if (wardrobe) wear(vrm, wardrobe[0].name);
 
   // T ポーズの腕を下ろす
   const bone = (name) => vrm.humanoid.getNormalizedBoneNode(name);
-  bone("leftUpperArm").rotation.z = 1.2;
-  bone("rightUpperArm").rotation.z = -1.2;
-  bone("leftLowerArm").rotation.z = 0.15;
-  bone("rightLowerArm").rotation.z = -0.15;
+  bone("leftUpperArm").rotation.z = 1.2 * flip;
+  bone("rightUpperArm").rotation.z = -1.2 * flip;
+  bone("leftLowerArm").rotation.z = 0.15 * flip;
+  bone("rightLowerArm").rotation.z = -0.15 * flip;
 
   // 全身を映す（足元をウィンドウの下端に合わせる）
   vrm.scene.updateMatrixWorld(true);
@@ -56,6 +63,16 @@ async function loadVrm() {
   camera.updateMatrixWorld(true);
   if (vrm.lookAt) vrm.lookAt.target = camera;
   return vrm;
+}
+
+/** 服を着替える。その服の部品だけを見せ、ほかの服の部品は隠す。知らない服なら何もしない。 */
+function wear(vrm, name) {
+  const parts = wardrobe && partsFor(wardrobe, name);
+  if (!parts) return;
+  for (const [part, visible] of Object.entries(parts)) {
+    const node = vrm.scene.getObjectByName(part);
+    if (node) node.visible = visible;
+  }
 }
 
 function nextBlinkDelay() {
@@ -82,8 +99,8 @@ const chest = bone("upperChest") ?? bone("chest");
 const neck = bone("neck");
 const head = bone("head");
 const arms = {
-  left: { upper: bone("leftUpperArm"), lower: bone("leftLowerArm"), base: 1.2, sign: 1 },
-  right: { upper: bone("rightUpperArm"), lower: bone("rightLowerArm"), base: -1.2, sign: -1 },
+  left: { upper: bone("leftUpperArm"), lower: bone("leftLowerArm"), base: 1.2 * flip, sign: flip },
+  right: { upper: bone("rightUpperArm"), lower: bone("rightLowerArm"), base: -1.2 * flip, sign: -flip },
 };
 
 // Mixamo のモーション（avatar/animations/*.fbx）。あるものはそれで動かし、無いものは手作りの動き
@@ -148,7 +165,7 @@ function applyFace() {
   if (face.w < 0.01) return;
   const add = (b, share, withPitch = true) => {
     if (!b) return;
-    faceEuler.set(withPitch ? face.pitch * share * face.w : 0, face.yaw * share * face.w, face.roll * share * face.w);
+    faceEuler.set(withPitch ? flip * face.pitch * share * face.w : 0, face.yaw * share * face.w, flip * face.roll * share * face.w);
     b.quaternion.multiply(faceOffset.setFromEuler(faceEuler));
   };
   add(neck, 0.4);
@@ -160,6 +177,7 @@ window.homare.onCmd((cmd) => {
   if (typeof cmd.mouth === "number") state.mouthTarget = cmd.mouth;
   if (typeof cmd.emotion === "string") state.emotion = cmd.emotion;
   if (typeof cmd.pose === "string") state.pose = cmd.pose;
+  if (typeof cmd.outfit === "string") wear(vrm, cmd.outfit);
 });
 
 // マウスが体の上にあるか（その画素が不透明か）を、描いた直後に1画素だけ読んで調べる
